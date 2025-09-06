@@ -57,6 +57,18 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <ListView Grid.Column="0" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Completed">
+                                        <Setter Property="Foreground" Value="Green"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                        <Setter Property="Foreground" Value="Red"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}"/>
@@ -92,7 +104,9 @@
                         <!-- The base slider for seeking -->
                         <Slider x:Name="MainSlider" VerticalAlignment="Center"
                                 Value="{Binding PlayerViewModel.Time, Mode=TwoWay}" 
-                                Maximum="{Binding PlayerViewModel.Duration}"/>
+                                Maximum="{Binding PlayerViewModel.Duration}"
+                                Thumb.DragStarted="MainSlider_DragStarted" 
+                                Thumb.DragCompleted="MainSlider_DragCompleted"/>
 
                         <!-- Overlay for displaying segments. It's crucial that this ItemsControl's ItemsSource
                              is bound to a collection that the active scenario provides. -->

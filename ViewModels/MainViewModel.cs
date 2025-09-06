@@ -234,7 +234,7 @@ public partial class MainViewModel : ViewModelBase
         // Execute tasks serially
         foreach (var task in newTasks)
         {
-            await _ffmpegService.ExecuteAsync(task);
+            await _ffmpegService.ExecuteAsync(task, null); // TODO: get from settings
         }
 
         ReviewMessages = "All tasks completed.";

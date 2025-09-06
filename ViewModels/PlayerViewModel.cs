@@ -2,6 +2,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
+using Microsoft.VisualBasic;
 
 namespace MediaEditWPF.ViewModels;
 
@@ -9,6 +10,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
 {
     private readonly LibVLC _libVLC;
     private MediaPlayer _mediaPlayer;
+    public bool IsUserDraggingSlider { get; set; } = false;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PlayPauseCommand))]
@@ -88,20 +90,54 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     }
 
     private bool CanPlayPause() => IsMediaLoaded;
+    private void Player_TimeChanged(object? sender, MediaPlayerTimeChangedEventArgs e)
+    { // Only update from player if the user is not dragging the slider
+        if (!IsUserDraggingSlider)
+        {
+            Application.Current.Dispatcher.Invoke(() => Time = e.Time);
+        }
+    }
+    private void Player_LengthChanged(object? sender, LibVLCSharp.Shared.MediaPlayerLengthChangedEventArgs e) =>
+        Application.Current.Dispatcher.Invoke(() => Duration = e.Length);
 
+    private void Player_Playing(object? sender, EventArgs e) =>
+        Application.Current.Dispatcher.Invoke(() => IsPlaying = true);
+
+    private void Player_Paused(object? sender, EventArgs e) => // same as Stopped
+        Application.Current.Dispatcher.Invoke(() => IsPlaying = false);
+
+    private void Player_EndReached(object? sender, EventArgs e)
+    {
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            IsPlaying = false;
+            Time = Duration;
+        });
+    }
     private void RegisterEvents()
     {
-        _mediaPlayer.TimeChanged += (s, e) => Application.Current.Dispatcher.Invoke(() => Time = e.Time);
-        _mediaPlayer.LengthChanged += (s, e) => Application.Current.Dispatcher.Invoke(() => Duration = e.Length);
-        _mediaPlayer.Playing += (s, e) => Application.Current.Dispatcher.Invoke(() => IsPlaying = true);
-        _mediaPlayer.Paused += (s, e) => Application.Current.Dispatcher.Invoke(() => IsPlaying = false);
-        _mediaPlayer.Stopped += (s, e) => Application.Current.Dispatcher.Invoke(() => IsPlaying = false);
-        _mediaPlayer.EndReached += (s, e) => Application.Current.Dispatcher.Invoke(() => { IsPlaying = false; Time = Duration; });
+        _mediaPlayer.TimeChanged += (s, e) =>
+        { // Only update from player if the user is not dragging the slider
+            if (!IsUserDraggingSlider)
+            {
+                Application.Current.Dispatcher.Invoke(() => Time = e.Time);
+            }
+        };
+        _mediaPlayer.LengthChanged += Player_LengthChanged;
+        _mediaPlayer.Playing += Player_Playing;
+        _mediaPlayer.Paused += Player_Paused;
+        _mediaPlayer.Stopped += Player_Paused;
+        _mediaPlayer.EndReached += Player_EndReached;
     }
 
     private void UnregisterEvents()
     {
-        // ...
+        _mediaPlayer.TimeChanged -= Player_TimeChanged;
+        _mediaPlayer.LengthChanged -= Player_LengthChanged;
+        _mediaPlayer.Playing -= Player_Playing;
+        _mediaPlayer.Paused -= Player_Paused;
+        _mediaPlayer.Stopped -= Player_Paused;
+        _mediaPlayer.EndReached -= Player_EndReached;
     }
 
     public void Dispose()

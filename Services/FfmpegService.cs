@@ -6,17 +6,15 @@ namespace MediaEditWPF.Services;
 
 public class FfmpegService
 {
-    // This will later come from settings
-    private readonly string _ffmpegPath = "ffmpeg.exe";
-
-    public async Task ExecuteAsync(FfmpegTask task)
+    public async Task ExecuteAsync(FfmpegTask task, string? ffmpegPath)
     {
+        ffmpegPath = ffmpegPath ?? "ffmpeg.exe";
         task.Status = FfmpegTask.TaskStatus.Running;
-        task.LogOutput = $"Executing: {_ffmpegPath} {task.Command}\n\n";
+        task.LogOutput = $"Executing: {ffmpegPath} {task.Command}\n\n";
 
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = _ffmpegPath,
+            FileName = ffmpegPath,
             Arguments = task.Command,
             RedirectStandardError = true,
             UseShellExecute = false,
