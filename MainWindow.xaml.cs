@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using MediaEditWPF.ViewModels;
@@ -46,4 +47,35 @@ public partial class MainWindow : Window
         }
     }
 
+private void TimelineGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+{
+    if (sender is not Grid grid || DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0)
+    {
+        return;
+    }
+
+    // Calculate the position of the click as a percentage of the grid's width
+    double clickPosition = e.GetPosition(grid).X;
+    double gridWidth = grid.ActualWidth;
+    double progressRatio = clickPosition / gridWidth;
+
+    // Ensure the ratio is within bounds [0, 1]
+    progressRatio = Math.Clamp(progressRatio, 0.0, 1.0);
+
+    // Calculate the target time
+    long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
+    var targetTime = TimeSpan.FromMilliseconds(targetMilliseconds);
+
+    if (e.ClickCount == 1)
+    { // Single-click: Command the player to seek
+        vm.PlayerViewModel.Seek(targetTime);
+    }
+    else if (e.ClickCount == 2)
+    { // Double-click: Update the nearest segment handle in the ViewModel
+        if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
+        {
+            losslessCutVm.UpdateNearestSegmentHandle(targetTime);
+        }
+    }
+}
 }

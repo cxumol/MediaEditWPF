@@ -316,7 +316,8 @@ MainWindow.xaml
 
                 <!-- A simple control panel -->
                 <StackPanel Grid.Row="1" Orientation="Vertical">
-                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0">
+                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0"
+                        MouseLeftButtonDown="TimelineGrid_MouseLeftButtonDown">
                         <!-- The base slider for seeking -->
                         <Slider x:Name="MainSlider" VerticalAlignment="Center"
                                 Value="{Binding PlayerViewModel.Time, Mode=TwoWay}" 
@@ -431,6 +432,7 @@ MainWindow.xaml.cs
 ```cs
 ﻿using System.Diagnostics;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using MediaEditWPF.ViewModels;
@@ -477,6 +479,37 @@ public partial class MainWindow : Window
         }
     }
 
+private void TimelineGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+{
+    if (sender is not Grid grid || DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0)
+    {
+        return;
+    }
+
+    // Calculate the position of the click as a percentage of the grid's width
+    double clickPosition = e.GetPosition(grid).X;
+    double gridWidth = grid.ActualWidth;
+    double progressRatio = clickPosition / gridWidth;
+
+    // Ensure the ratio is within bounds [0, 1]
+    progressRatio = Math.Clamp(progressRatio, 0.0, 1.0);
+
+    // Calculate the target time
+    long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
+    var targetTime = TimeSpan.FromMilliseconds(targetMilliseconds);
+
+    if (e.ClickCount == 1)
+    { // Single-click: Command the player to seek
+        vm.PlayerViewModel.Seek(targetTime);
+    }
+    else if (e.ClickCount == 2)
+    { // Double-click: Update the nearest segment handle in the ViewModel
+        if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
+        {
+            losslessCutVm.UpdateNearestSegmentHandle(targetTime);
+        }
+    }
+}
 }
 ```
 
@@ -735,6 +768,41 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     {
         _currentMediaDuration = duration;
     }
+    
+    /// <summary>
+    /// Finds the nearest start or end handle of the currently selected segment
+    /// and updates its time to the provided value.
+    /// </summary>
+    /// <param name="clickedTime">The time corresponding to the user's double-click.</param>
+    public void UpdateNearestSegmentHandle(TimeSpan clickedTime)
+    {
+        if (SelectedSegment == null)
+        {
+            // If no segment is selected, do nothing.
+            // Or, as a future improvement, you could find the nearest handle on ANY segment.
+            return;
+        }
+
+        // Calculate distance to start and end handles
+        var distanceToStart = Math.Abs((clickedTime - SelectedSegment.StartTime).TotalMilliseconds);
+        var distanceToEnd = Math.Abs((clickedTime - SelectedSegment.EndTime).TotalMilliseconds);
+
+        if (distanceToStart < distanceToEnd)
+        {
+            // Closer to the start handle, update StartTime
+            // Ensure start time doesn't go past end time
+            SelectedSegment.StartTime = clickedTime > SelectedSegment.EndTime ? SelectedSegment.EndTime : clickedTime;
+        }
+        else
+        {
+            // Closer to the end handle, update EndTime
+            // Ensure end time doesn't go before start time
+            SelectedSegment.EndTime = clickedTime < SelectedSegment.StartTime ? SelectedSegment.StartTime : clickedTime;
+        }
+
+        // The PropertyChanged event on the segment will trigger ParametersChanged?.Invoke()
+        // which in turn updates the command preview.
+    }
 
     public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles)
     {
@@ -764,10 +832,10 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segmentVM = sortedSegments[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.cut{i + 1}{extension}");
-                
+
                 var startTimeFormatted = segmentVM.StartTime.ToString(@"hh\:mm\:ss\.fff");
                 var endTimeFormatted = segmentVM.EndTime.ToString(@"hh\:mm\:ss\.fff");
-                
+
                 sb.AppendLine($"-ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
             }
         }

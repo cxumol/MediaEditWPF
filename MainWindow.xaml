@@ -100,7 +100,8 @@
 
                 <!-- A simple control panel -->
                 <StackPanel Grid.Row="1" Orientation="Vertical">
-                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0">
+                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0"
+                        MouseLeftButtonDown="TimelineGrid_MouseLeftButtonDown">
                         <!-- The base slider for seeking -->
                         <Slider x:Name="MainSlider" VerticalAlignment="Center"
                                 Value="{Binding PlayerViewModel.Time, Mode=TwoWay}" 

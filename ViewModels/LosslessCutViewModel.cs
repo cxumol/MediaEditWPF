@@ -71,6 +71,41 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     {
         _currentMediaDuration = duration;
     }
+    
+    /// <summary>
+    /// Finds the nearest start or end handle of the currently selected segment
+    /// and updates its time to the provided value.
+    /// </summary>
+    /// <param name="clickedTime">The time corresponding to the user's double-click.</param>
+    public void UpdateNearestSegmentHandle(TimeSpan clickedTime)
+    {
+        if (SelectedSegment == null)
+        {
+            // If no segment is selected, do nothing.
+            // Or, as a future improvement, you could find the nearest handle on ANY segment.
+            return;
+        }
+
+        // Calculate distance to start and end handles
+        var distanceToStart = Math.Abs((clickedTime - SelectedSegment.StartTime).TotalMilliseconds);
+        var distanceToEnd = Math.Abs((clickedTime - SelectedSegment.EndTime).TotalMilliseconds);
+
+        if (distanceToStart < distanceToEnd)
+        {
+            // Closer to the start handle, update StartTime
+            // Ensure start time doesn't go past end time
+            SelectedSegment.StartTime = clickedTime > SelectedSegment.EndTime ? SelectedSegment.EndTime : clickedTime;
+        }
+        else
+        {
+            // Closer to the end handle, update EndTime
+            // Ensure end time doesn't go before start time
+            SelectedSegment.EndTime = clickedTime < SelectedSegment.StartTime ? SelectedSegment.StartTime : clickedTime;
+        }
+
+        // The PropertyChanged event on the segment will trigger ParametersChanged?.Invoke()
+        // which in turn updates the command preview.
+    }
 
     public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles)
     {
@@ -100,10 +135,10 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segmentVM = sortedSegments[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.cut{i + 1}{extension}");
-                
+
                 var startTimeFormatted = segmentVM.StartTime.ToString(@"hh\:mm\:ss\.fff");
                 var endTimeFormatted = segmentVM.EndTime.ToString(@"hh\:mm\:ss\.fff");
-                
+
                 sb.AppendLine($"-ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
             }
         }
