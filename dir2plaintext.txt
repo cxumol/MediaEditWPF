@@ -376,14 +376,6 @@ MainWindow.xaml
                 </ToolTip>
             </Border.ToolTip>
 
-                <Canvas.Left>
-                    <MultiBinding Converter="{StaticResource TimeSpanToPositionConverter}">
-                        <Binding Path="StartTime"/>
-                        <Binding Source="{StaticResource DataContextProxy}" Path="Data.PlayerViewModel.Duration"/>
-                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                    </MultiBinding>
-                </Canvas.Left>
-
                 <Border.Width>
                     <MultiBinding Converter="{StaticResource SegmentDurationToWidthConverter}">
                         <Binding Path="StartTime"/>
@@ -623,50 +615,6 @@ public class BindingProxy : Freezable
 }
 ```
 
-ViewModels/CutSegmentViewModel.cs
-```cs
-using CommunityToolkit.Mvvm.ComponentModel;
-using MediaEditWPF.Models;
-using System.ComponentModel;
-
-namespace MediaEditWPF.ViewModels;
-
-public partial class CutSegmentViewModel : ViewModelBase
-{
-    public CutSegment Model { get; }
-
-    // Proxy properties from the model
-    public TimeSpan StartTime
-    {
-        get => Model.StartTime;
-        set => SetProperty(Model.StartTime, value, Model, (m, v) => m.StartTime = v);
-    }
-
-    public TimeSpan EndTime
-    {
-        get => Model.EndTime;
-        set => SetProperty(Model.EndTime, value, Model, (m, v) => m.EndTime = v);
-    }
-    
-    public bool IsActive
-    {
-        get => Model.IsActive;
-        set => SetProperty(Model.IsActive, value, Model, (m, v) => m.IsActive = v);
-    }
-
-    public CutSegmentViewModel(CutSegment model)
-    {
-        Model = model;
-        Model.PropertyChanged += OnModelPropertyChanged;
-    }
-
-    private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        OnPropertyChanged(e.PropertyName);
-    }
-}
-```
-
 ViewModels/IScenarioViewModel.cs
 ```cs
 using System.Collections.ObjectModel;
@@ -692,7 +640,6 @@ using MediaEditWPF.Models;
 using System.Diagnostics;
 using System.Text;
 using System.IO;
-using MediaEditWPF.ViewModels;
 
 namespace MediaEditWPF.ViewModels;
 
@@ -711,8 +658,8 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     }
 
     [ObservableProperty]
-    private CutSegmentViewModel? _selectedSegment;
-    partial void OnSelectedSegmentChanged(CutSegmentViewModel? oldValue, CutSegmentViewModel? newValue)
+    private CutSegment? _selectedSegment;
+    partial void OnSelectedSegmentChanged(CutSegment? oldValue, CutSegment? newValue)
     {
         if (oldValue != null)
         {
@@ -727,19 +674,18 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         ParametersChanged?.Invoke();
     }
 
-    public ObservableCollection<CutSegmentViewModel> Segments { get; } = new();
+    public ObservableCollection<CutSegment> Segments { get; } = new();
 
 
     [RelayCommand]
     private void AddSegment()
     {
-        var myModel = new CutSegment { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromSeconds(10) };
+        var myCutSegment = new CutSegment { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromSeconds(10) };
 
-        var myViewModel = new CutSegmentViewModel(myModel);
-        myViewModel.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
+        myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
 
-        Segments.Add(myViewModel);
-        SelectedSegment = myViewModel;
+        Segments.Add(myCutSegment);
+        SelectedSegment = myCutSegment;
         ParametersChanged?.Invoke();
     }
 
@@ -857,19 +803,15 @@ public partial class MainViewModel : ViewModelBase
     /// Exposes the segments of the active scenario if it supports them.
     /// Used for binding the timeline overlay in the View.
     /// </summary>
-    public ObservableCollection<CutSegmentViewModel>? ActiveSegments =>
+    public ObservableCollection<CutSegment>? ActiveSegments =>
     (CurrentScenarioViewModel as LosslessCutViewModel)?.Segments;
 
     public MainViewModel()
     {
-        // init services
         _ffmpegService = new FfmpegService();
-        // Instantiate all scenario ViewModels once
         _losslessCutViewModel = new LosslessCutViewModel();
         _settingsViewModel = new SettingsViewModel();
 
-
-        // Instantiate the player ViewModel
         PlayerViewModel = new PlayerViewModel();
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {

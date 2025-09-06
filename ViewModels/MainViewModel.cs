@@ -58,14 +58,10 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
-        // init services
         _ffmpegService = new FfmpegService();
-        // Instantiate all scenario ViewModels once
         _losslessCutViewModel = new LosslessCutViewModel();
         _settingsViewModel = new SettingsViewModel();
 
-
-        // Instantiate the player ViewModel
         PlayerViewModel = new PlayerViewModel();
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
