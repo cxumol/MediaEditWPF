@@ -82,9 +82,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     public void Seek(TimeSpan time)
     {
         if (IsMediaLoaded && _mediaPlayer.IsSeekable)
-        {
-            _mediaPlayer.Time = (long)time.TotalMilliseconds;
-        }
+            this.Time = _mediaPlayer.Time = (long)time.TotalMilliseconds;
     }
 
     [RelayCommand(CanExecute = nameof(CanPlayPause))]
