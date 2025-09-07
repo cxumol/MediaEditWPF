@@ -11,7 +11,7 @@
         xmlns:utils="clr-namespace:MediaEditWPF.Utils"
         mc:Ignorable="d"
         x:Name="MyMainWindow"
-        Title="{Binding TestMessage}" Height="720" Width="1280">
+        Title="{Binding MainWindowTitle}" Height="720" Width="1280">
     
     <Window.Resources>
         <!-- DataTemplates for ViewModel type to auto select View -->
@@ -56,7 +56,15 @@
                         <ColumnDefinition Width="200"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <ListView Grid.Column="0" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}">
+                    <ListView Grid.Column="0" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}"
+                        SelectionMode="Extended" x:Name="TasksListView">
+                        <ListView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Remove Selected" 
+                                          Command="{Binding RemoveSelectedTasksCommand}"
+                                          CommandParameter="{Binding ElementName=TasksListView, Path=SelectedItems}"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Style.Triggers>

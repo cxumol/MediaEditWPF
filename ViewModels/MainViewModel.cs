@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,12 +13,15 @@ namespace MediaEditWPF.ViewModels;
 // ViewModelBase inhereted [ObservableObject]
 public partial class MainViewModel : ViewModelBase
 {
-    public string TestMessage { get; set; } = "DataContext is working!";
+    public string MainWindowTitle { get; set; } = "MediaEditWPF";
+
+    // --- Services and Settings ---
+    private readonly SettingsService _settingsService;
+    private readonly FfmpegService _ffmpegService;
+    private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
     private readonly LosslessCutViewModel _losslessCutViewModel;
     private readonly SettingsViewModel _settingsViewModel;
-
-    private readonly FfmpegService _ffmpegService;
 
     /// <summary>
     /// Bound to right panel ContentControl
@@ -58,11 +62,14 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
+        _settingsService = new SettingsService();
+        _settings = _settingsService.Load();
         _ffmpegService = new FfmpegService();
-        _settingsViewModel = new SettingsViewModel();
 
         PlayerViewModel = new PlayerViewModel();
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
+        _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
+        
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
             if (args.PropertyName == nameof(PlayerViewModel.Duration))
@@ -74,9 +81,7 @@ public partial class MainViewModel : ViewModelBase
             }
         };
 
-        // Set the default scenario on startup
-        CurrentScenarioViewModel = _losslessCutViewModel;
-        // UpdateGeneratedCommands(); // The OnCurrentScenarioViewModelChanged handler will now manage subscriptions.
+        CurrentScenarioViewModel = _losslessCutViewModel; // default scenario
     }
 
     private void UpdateGeneratedCommands()
@@ -84,13 +89,67 @@ public partial class MainViewModel : ViewModelBase
         // ReviewMessages += $"\nDEBUG: {CurrentScenarioViewModel}";
         if (CurrentScenarioViewModel is IScenarioViewModel scenario)
         {
-            GeneratedCommands = scenario.GenerateCommands(MediaFiles);
+            GeneratedCommands = scenario.GenerateCommands(MediaFiles, _settings);
         }
         else
         { // For scenarios like Settings that don't generate commands
             GeneratedCommands = "This view does not generate commands.";
         }
     }
+
+    // --- Run command ---
+
+    [RelayCommand]
+    private async Task Run() // It's async, keep the name for simple xaml binding
+    {
+        var commandsToRun = GeneratedCommands.Split(
+            new[] { Environment.NewLine },
+            StringSplitOptions.RemoveEmptyEntries);
+
+        if (!commandsToRun.Any())
+        {
+            ReviewMessages = "No commands to execute.";
+            return;
+        }
+
+        ReviewMessages = $"Starting {commandsToRun.Length} tasks...";
+
+        // Create all task objects first and add them to the list
+        var newTasks = new List<FfmpegTask>();
+        foreach (var command in commandsToRun)
+        {
+            var task = new FfmpegTask
+            {
+                Command = command,
+                Status = FfmpegTask.TaskStatus.Waiting
+            };
+            Tasks.Add(task);
+            newTasks.Add(task);
+        }
+
+        // Execute tasks serially
+        foreach (var task in newTasks)
+        {
+            await _ffmpegService.ExecuteAsync(task, _settings.FfmpegPath);
+        }
+
+        ReviewMessages = "All tasks completed.";
+    }
+    [RelayCommand]
+    private void RemoveSelectedTasks(object? selectedItems)
+    {
+        if (selectedItems is not IList items) return;
+
+        // Create a copy to avoid issues with modifying the collection while iterating
+        var tasksToRemove = items.OfType<FfmpegTask>().ToList();
+
+        foreach (var task in tasksToRemove)
+        {
+            Tasks.Remove(task);
+        }
+    }
+
+    // --- Media Life Cycle ---
 
     /// <summary>
     /// Loads a list of media files dropped by the user.
@@ -106,7 +165,7 @@ public partial class MainViewModel : ViewModelBase
         {
             MediaFiles.Add(new MediaFile { FilePath = file });
         }
-        CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1; 
+        CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1;
         // UI updates
         UpdateGeneratedCommands();
         UnloadAllMediaCommand.NotifyCanExecuteChanged();
@@ -136,24 +195,12 @@ public partial class MainViewModel : ViewModelBase
     partial void OnCurrentScenarioViewModelChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
     {
         // Unsubscribe from the old ViewModel
-        if (oldValue is IScenarioViewModel oldVm)
-        {
-            oldVm.ParametersChanged -= UpdateGeneratedCommands;
-        }
-        if (oldValue is LosslessCutViewModel oldLosslessVm)
-        {
-            oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;
-        }
+        if (oldValue is IScenarioViewModel oldVm) oldVm.ParametersChanged -= UpdateGeneratedCommands;
+        if (oldValue is LosslessCutViewModel oldLosslessVm) oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;
 
         // Subscribe to the new ViewModel
-        if (newValue is IScenarioViewModel newVm)
-        {
-            newVm.ParametersChanged += UpdateGeneratedCommands;
-        }
-        if (newValue is LosslessCutViewModel newLosslessVm)
-        {
-            newLosslessVm.SeekRequested += PlayerViewModel.Seek;
-        }
+        if (newValue is IScenarioViewModel newVm) newVm.ParametersChanged += UpdateGeneratedCommands;
+        if (newValue is LosslessCutViewModel newLosslessVm) newLosslessVm.SeekRequested += PlayerViewModel.Seek;
 
         UpdateGeneratedCommands();
     }
@@ -207,43 +254,4 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _generatedCommands = "No commands generated yet. Select a scenario and load files.";
-
-    // --- Run command ---
-
-    [RelayCommand]
-    private async Task Run() // It's async, keep the name for simple xaml binding
-    {
-        var commandsToRun = GeneratedCommands.Split(
-            new[] { Environment.NewLine },
-            StringSplitOptions.RemoveEmptyEntries);
-
-        if (!commandsToRun.Any())
-        {
-            ReviewMessages = "No commands to execute.";
-            return;
-        }
-
-        ReviewMessages = $"Starting {commandsToRun.Length} tasks...";
-
-        // Create all task objects first and add them to the list
-        var newTasks = new List<FfmpegTask>();
-        foreach (var command in commandsToRun)
-        {
-            var task = new FfmpegTask
-            {
-                Command = command,
-                Status = FfmpegTask.TaskStatus.Waiting
-            };
-            Tasks.Add(task);
-            newTasks.Add(task);
-        }
-
-        // Execute tasks serially
-        foreach (var task in newTasks)
-        {
-            await _ffmpegService.ExecuteAsync(task, null); // TODO: get from settings
-        }
-
-        ReviewMessages = "All tasks completed.";
-    }
 }

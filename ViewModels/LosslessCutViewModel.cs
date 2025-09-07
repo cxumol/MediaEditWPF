@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaEditWPF.Models;
-
 using System.Diagnostics;
 using System.Text;
 using System.IO;
@@ -54,10 +53,16 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             SeekRequested?.Invoke(newValue.StartTime);
         }
         ParametersChanged?.Invoke();
+        RemoveSegmentCommand.NotifyCanExecuteChanged();
     }
 
     public ObservableCollection<CutSegment> Segments { get; } = new();
 
+    public LosslessCutViewModel()
+    {
+        Segments.CollectionChanged += (s, e) => ParametersChanged?.Invoke();
+        ClearSegmentsCommand.NotifyCanExecuteChanged();
+    }
 
     [RelayCommand]
     private void AddSegment()
@@ -65,9 +70,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         var currentTime = Player?.Time ?? 0;
         var newStartTime = TimeSpan.FromMilliseconds(currentTime);
         var myCutSegment = new CutSegment { StartTime = newStartTime, EndTime = newStartTime + DefaultSegmentDuration };
-
         myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
-
         Segments.Add(myCutSegment);
         SelectedSegment = myCutSegment;
         ParametersChanged?.Invoke();
@@ -75,10 +78,8 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
 
     public void AddSegmentAt(TimeSpan time)
     {
-        var myCutSegment = new CutSegment{StartTime = time, EndTime = time + DefaultSegmentDuration};
-
+        var myCutSegment = new CutSegment { StartTime = time, EndTime = time + DefaultSegmentDuration };
         myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
-        
         Segments.Add(myCutSegment);
         SelectedSegment = myCutSegment;
         ParametersChanged?.Invoke();
@@ -87,55 +88,138 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     [RelayCommand(CanExecute = nameof(CanRemoveSegment))]
     private void RemoveSegment()
     {
-        if (SelectedSegment != null)
-        {
-            Segments.Remove(SelectedSegment);
-            ParametersChanged?.Invoke();
-        }
+        if (SelectedSegment == null) return;
+        Segments.Remove(SelectedSegment);
+        ParametersChanged?.Invoke();
+        RemoveSegmentCommand.NotifyCanExecuteChanged();
+        ClearSegmentsCommand.NotifyCanExecuteChanged(); 
     }
-
     private bool CanRemoveSegment() => SelectedSegment != null;
+
+    [RelayCommand(CanExecute = nameof(CanClearSegments))]
+    private void ClearSegments()
+    {
+        Segments.Clear();
+    }
+    private bool CanClearSegments() => Segments.Any();
 
     public void UpdateAllSegmentsDuration(long duration)
     {
         _currentMediaDuration = duration;
     }
 
-    public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles)
+    public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings)
     {
         if (!mediaFiles.Any() || !Segments.Any())
         {
             return "No media files or cut segments defined.";
         }
 
-        if (IsExcludeMode)
-        {
-            return "Exclude mode (2-pass) is not yet implemented.";
-        }
-
         var sb = new StringBuilder();
 
         foreach (var file in mediaFiles)
         {
-            var inputPath = file.FilePath;
-            var directory = Path.GetDirectoryName(inputPath) ?? ".";
-            var fileName = Path.GetFileNameWithoutExtension(inputPath);
-            var extension = Path.GetExtension(inputPath);
-
-            // Sort segments by StartTime to ensure logical output file numbering
-            var sortedSegments = Segments.OrderBy(s => s.StartTime).ToList();
-
-            for (int i = 0; i < sortedSegments.Count; i++)
+            if (IsExcludeMode)
             {
-                var segmentVM = sortedSegments[i];
-                var outputPath = Path.Combine(directory, $"{fileName}.cut{i + 1}{extension}");
-
-                var startTimeFormatted = segmentVM.StartTime.ToString(@"hh\:mm\:ss\.fff");
-                var endTimeFormatted = segmentVM.EndTime.ToString(@"hh\:mm\:ss\.fff");
-
-                sb.AppendLine($"ffmpeg -ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
+                sb.AppendLine(GenerateExcludeCommandsForFile(file, settings));
+            }
+            else
+            {
+                sb.AppendLine(GenerateKeepCommandsForFile(file));
             }
         }
         return sb.ToString().Trim();
+    }
+
+    // This method needs access to settings for the temp folder path
+    string IScenarioViewModel.GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings)
+    {
+        return GenerateCommands(mediaFiles, settings);
+    }
+
+
+    private string GenerateKeepCommandsForFile(MediaFile file)
+    {
+        var sb = new StringBuilder();
+        var inputPath = file.FilePath;
+        var directory = Path.GetDirectoryName(inputPath) ?? ".";
+        var fileName = Path.GetFileNameWithoutExtension(inputPath);
+        var extension = Path.GetExtension(inputPath);
+
+            // Sort segments by StartTime to ensure logical output file numbering
+        var sortedSegments = Segments.OrderBy(s => s.StartTime).ToList();
+
+        for (int i = 0; i < sortedSegments.Count; i++)
+        {
+            var segment = sortedSegments[i];
+            var outputPath = Path.Combine(directory, $"{fileName}.cut{i + 1}{extension}");
+            var startTimeFormatted = segment.StartTime.ToString(@"hh\:mm\:ss\.fff");
+            var endTimeFormatted = segment.EndTime.ToString(@"hh\:mm\:ss\.fff");
+
+            sb.AppendLine($"ffmpeg -ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
+        }
+        return sb.ToString();
+    }
+
+    private string GenerateExcludeCommandsForFile(MediaFile file, ApplicationSettings settings)
+    {
+        var sb = new StringBuilder();
+        var fileUniqueId = Guid.NewGuid().ToString("N")[..8];
+        var inputPath = file.FilePath;
+        
+
+        // --- Calculate segments to keep ---
+        var keepSegments = new List<(TimeSpan Start, TimeSpan End)>();
+        var sortedExcludeSegments = Segments.OrderBy(s => s.StartTime).ToList();
+        var lastEndTime = TimeSpan.Zero;
+
+        foreach (var excludeSegment in sortedExcludeSegments)
+        {
+            if (excludeSegment.StartTime > lastEndTime)
+            {
+                keepSegments.Add((lastEndTime, excludeSegment.StartTime));
+            }
+            lastEndTime = excludeSegment.EndTime;
+        }
+        // Add the final segment from the last exclusion to the end of the video
+        // Using a very large timestamp as a proxy for "the end" which ffmpeg handles well
+        keepSegments.Add((lastEndTime, TimeSpan.FromHours(24)));
+
+        if (!keepSegments.Any())
+        {
+            return $"# No segments to keep for file {Path.GetFileName(inputPath)}";
+        }
+
+        // --- Generate 2-pass commands for exclude-mode ---
+        var tempFilePaths = new List<string>();
+        var tempDir = settings.TempFolderPath;
+        Directory.CreateDirectory(tempDir); // Ensure temp directory exists
+
+        // Pass 1: Create .ts files for each segment to keep
+        for (int i = 0; i < keepSegments.Count; i++)
+        {
+            var keep = keepSegments[i];
+            var tempTsPath = Path.Combine(tempDir, $"_mediaedit_{fileUniqueId}_{i}.ts");
+            tempFilePaths.Add(tempTsPath);
+            var startTimeFormatted = keep.Start.ToString(@"hh\:mm\:ss\.fff");
+
+            // Use -to for all but the last segment. For the last, omit -to to go to the end.
+            var toArgument = (i == keepSegments.Count - 1) ? "" : $"-to {keep.End:hh\\:mm\\:ss\\.fff}";
+
+            sb.AppendLine($"ffmpeg -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" -c copy \"{tempTsPath}\"");
+        }
+
+        // Pass 2: Concatenate all .ts files
+        var concatString = string.Join("|", tempFilePaths.Select(Path.GetFileName));
+        var directory = Path.GetDirectoryName(inputPath) ?? ".";
+        var fileName = Path.GetFileNameWithoutExtension(inputPath);
+        var extension = Path.GetExtension(inputPath);
+        var outputPath = Path.Combine(directory, $"{fileName}.trimmed{extension}");
+
+        concatString = string.Join("|", tempFilePaths);
+
+        sb.AppendLine($"ffmpeg -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
+
+        return sb.ToString();
     }
 }
