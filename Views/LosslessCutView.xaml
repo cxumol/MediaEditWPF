@@ -2,12 +2,29 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewmodels="clr-namespace:MediaEditWPF.ViewModels"
+             xmlns:converters="clr-namespace:MediaEditWPF.Converters"
              mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=viewmodels:LosslessCutViewModel}"
              d:DesignHeight="450" d:DesignWidth="300">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <converters:EnumToBooleanConverter x:Key="EnumToBooleanConverter"/>
+    </UserControl.Resources>
     <Grid>
         <StackPanel Margin="10">
-            <CheckBox Content="Exclude selected segments (2-pass)" IsChecked="{Binding IsExcludeMode}"/>
+            <CheckBox Content="Exclude selected segments" IsChecked="{Binding IsExcludeMode}"/>
+            <CheckBox Content="Merge clips after cut" IsChecked="{Binding MergeClipsAfterCut}" Margin="0,5,0,0"/>
+            <GroupBox Header="Merge Method" Margin="0,5,0,5"
+                      Visibility="{Binding MergeClipsAfterCut, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <StackPanel Margin="5">
+                    <RadioButton GroupName="ConcatMethod" Content="Concat Protocol (.ts)" IsChecked="{Binding Path=SelectedConcatMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter={x:Static viewmodels:ConcatMethod.Protocol}}"/>
+                    <RadioButton GroupName="ConcatMethod" Content="Concat Demuxer (file list)" IsChecked="{Binding Path=SelectedConcatMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter={x:Static viewmodels:ConcatMethod.Demuxer}}" Margin="0,5,0,0"/>
+                    <TextBlock Text="Use Demuxer for formats like webm/av1, or if Protocol fails." 
+                               TextWrapping="Wrap" FontStyle="Italic" Opacity="0.7" Margin="20,2,0,0"/>
+                </StackPanel>
+            </GroupBox>
             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                 <TextBlock Text="Default Duration (s):" VerticalAlignment="Center"/>
                 <TextBox Text="{Binding DefaultSegmentDurationSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
