@@ -4,8 +4,18 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:models="clr-namespace:MediaEditWPF.Models"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.Resources>
+        <ObjectDataProvider x:Key="TempFileClearPolicyEnum"
+                            MethodName="GetValues" 
+                            ObjectType="{x:Type sys:Enum}">
+            <ObjectDataProvider.MethodParameters>
+                <x:Type TypeName="models:TempFileClearPolicy"/>
+            </ObjectDataProvider.MethodParameters>
+        </ObjectDataProvider>
+    </UserControl.Resources>
     <Grid Margin="10">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
@@ -35,11 +45,8 @@
                 <GroupBox Header="Temporary Files" Margin="0,0,0,10">
                     <StackPanel Margin="5">
                         <Label Content="Cleanup Policy:"/>
-                        <ComboBox SelectedItem="{Binding Settings.ClearTempPolicy}">
-                            <models:TempFileClearPolicy>AfterTask</models:TempFileClearPolicy>
-                            <models:TempFileClearPolicy>OnExit</models:TempFileClearPolicy>
-                            <models:TempFileClearPolicy>Keep</models:TempFileClearPolicy>
-                        </ComboBox>
+                        <ComboBox ItemsSource="{Binding Source={StaticResource TempFileClearPolicyEnum}}" 
+                                SelectedItem="{Binding Settings.ClearTempPolicy}"/>
                     </StackPanel>
                 </GroupBox>
 

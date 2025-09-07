@@ -21,6 +21,9 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     public event Action<TimeSpan>? SeekRequested;
 
     private long _currentMediaDuration = 0;
+    private CutSegment? _draggedSegment;
+    private string? _draggedHandleType;
+    public bool IsDraggingSegment { get; private set; } = false;
 
     [ObservableProperty]
     private bool _isExcludeMode; // false for Keep, true for Exclude
@@ -97,14 +100,8 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     }
     private void OnSegmentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        // This is the existing event handler
-        ParametersChanged?.Invoke(); 
-
-        // Add this check to trigger sorting
-        if (e.PropertyName == nameof(CutSegment.StartTime))
-        {
-            SortSegments();
-        }
+        ParametersChanged?.Invoke();
+        if (e.PropertyName == nameof(CutSegment.StartTime)) SortSegments();
     }
 
     // --- Commands ---
@@ -135,6 +132,39 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 Segments.Move(oldIndex, i);
             }
         }
+    }
+
+    public void StartSegmentDrag(CutSegment segment, string? handleType)
+    {
+        if (handleType == null) return;
+        
+        IsDraggingSegment = true;
+        _draggedSegment = segment;
+        _draggedHandleType = handleType;
+        SelectedSegment = segment;
+    }
+
+    public void UpdateSegmentDrag(TimeSpan newTime)
+    {
+        if (!IsDraggingSegment || _draggedSegment == null) return;
+
+        if (_draggedHandleType == "Start" && newTime < _draggedSegment.EndTime)
+        {
+            _draggedSegment.StartTime = newTime;
+            SeekRequested?.Invoke(newTime);
+        }
+        else if (_draggedHandleType == "End" && newTime > _draggedSegment.StartTime)
+        {
+            _draggedSegment.EndTime = newTime;
+            SeekRequested?.Invoke(newTime);
+        }
+    }
+
+    public void EndSegmentDrag()
+    {
+        IsDraggingSegment = false;
+        _draggedSegment = null;
+        _draggedHandleType = null;
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveSegment))]
