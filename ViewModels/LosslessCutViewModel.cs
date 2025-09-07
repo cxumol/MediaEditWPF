@@ -243,7 +243,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segment = segmentsToProcess[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.part{i + 1}{extension}");
-                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime, i == segmentsToProcess.Count - 1));
+                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime));
             }
         }
         else
@@ -262,7 +262,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var tempPath = Path.Combine(tempDir, $"_mediaedit_{fileUniqueId}_{i}{tempExtension}");
                 tempFilePaths.Add(tempPath);
                 
-                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime, i == segmentsToProcess.Count - 1));
+                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime));
             }
 
             // Pass 2: to merge temp segments
@@ -286,11 +286,10 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         return sb.ToString();
     }
 
-    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool isLastSegment, bool forceToTs = false)
+    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool forceToTs = false)
     {
         var startTimeFormatted = startTime.ToString(@"hh\:mm\:ss\.fff");
-        // omit -to if isLastSegment
-        var toArgument = isLastSegment ? "" : $"-to {endTime:hh\\:mm\\:ss\\.fff}";
+        var toArgument = $"-to {endTime:hh\\:mm\\:ss\\.fff}";
         // no need h264_mp4toannexb on newer ffmpeg versions
         var codecOptions = forceToTs ? "-c copy -bsf:v h264_mp4toannexb" : "-codec copy";
         
