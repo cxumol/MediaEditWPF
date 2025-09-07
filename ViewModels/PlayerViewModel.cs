@@ -10,6 +10,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
 {
     private readonly LibVLC _libVLC;
     private MediaPlayer _mediaPlayer;
+    private Media? _media;
     public bool IsUserDraggingSlider { get; set; } = false;
 
     [ObservableProperty]
@@ -44,29 +45,39 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     {
         _libVLC = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVLC);
-        RegisterEvents();
+        RegisterEvents(); 
     }
     
-    public void LoadMedia(string filePath)
+    public async Task LoadMediaAsync(string filePath)
     {
-        _mediaPlayer.Stop();
-        
-        using var media = new Media(_libVLC, new Uri(filePath));
-        _mediaPlayer.Media = media;
-        IsMediaLoaded = true;
-        
-        PlayPause();
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            _media = new Media(_libVLC, new Uri(filePath));
+            _mediaPlayer.Media = _media;
+            IsMediaLoaded = true;
+            _mediaPlayer.Play();
+        });
     }
-    
-    public void UnloadMedia()
+    public void LoadMedia(string filePath) { /* Moved to LoadMediaAsync */ }
+    public async Task UnloadMediaAsync()
     {
-        _mediaPlayer.Stop();
-        _mediaPlayer.Media = null;
-        IsMediaLoaded = false;
-        Time = 0;
-        Duration = 0;
-        IsPlaying = false;
+        if (!IsMediaLoaded) return;
+        if (_mediaPlayer.IsPlaying)
+        {
+            await Task.Run(() => _mediaPlayer.Stop());
+        }
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            _mediaPlayer.Media = null;
+            _media?.Dispose();
+            _media = null;
+            IsMediaLoaded = false;
+            Time = 0;
+            Duration = 0;
+            IsPlaying = false;
+        });
     }
+    public void UnloadMedia() { /* Moved to UnloadMediaAsync */ }
 
     public void Seek(TimeSpan time)
     {
@@ -116,13 +127,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     }
     private void RegisterEvents()
     {
-        _mediaPlayer.TimeChanged += (s, e) =>
-        { // Only update from player if the user is not dragging the slider
-            if (!IsUserDraggingSlider)
-            {
-                Application.Current.Dispatcher.Invoke(() => Time = e.Time);
-            }
-        };
+        _mediaPlayer.TimeChanged += Player_TimeChanged;
         _mediaPlayer.LengthChanged += Player_LengthChanged;
         _mediaPlayer.Playing += Player_Playing;
         _mediaPlayer.Paused += Player_Paused;

@@ -11,6 +11,7 @@ namespace MediaEditWPF.ViewModels;
 
 public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
 {
+    public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
     public event Action<TimeSpan>? SeekRequested;
 
@@ -21,6 +22,21 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     partial void OnIsExcludeModeChanged(bool value)
     {
         ParametersChanged?.Invoke();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultSegmentDurationSeconds))]
+    private TimeSpan _defaultSegmentDuration = TimeSpan.FromSeconds(10);
+    public double DefaultSegmentDurationSeconds
+    {
+        get => DefaultSegmentDuration.TotalSeconds;
+        set
+        {
+            if (value > 0 && Math.Abs(DefaultSegmentDuration.TotalSeconds - value) > 0.001)
+            { // System.TimeSpan.TotalSeconds is read-only, so add setter with OnPropertyChanged
+                DefaultSegmentDuration = TimeSpan.FromSeconds(value);
+            }
+        }
     }
 
     [ObservableProperty]
@@ -46,10 +62,23 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     [RelayCommand]
     private void AddSegment()
     {
-        var myCutSegment = new CutSegment { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromSeconds(10) };
+        var currentTime = Player?.Time ?? 0;
+        var newStartTime = TimeSpan.FromMilliseconds(currentTime);
+        var myCutSegment = new CutSegment { StartTime = newStartTime, EndTime = newStartTime + DefaultSegmentDuration };
 
         myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
 
+        Segments.Add(myCutSegment);
+        SelectedSegment = myCutSegment;
+        ParametersChanged?.Invoke();
+    }
+
+    public void AddSegmentAt(TimeSpan time)
+    {
+        var myCutSegment = new CutSegment{StartTime = time, EndTime = time + DefaultSegmentDuration};
+
+        myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
+        
         Segments.Add(myCutSegment);
         SelectedSegment = myCutSegment;
         ParametersChanged?.Invoke();
@@ -139,7 +168,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var startTimeFormatted = segmentVM.StartTime.ToString(@"hh\:mm\:ss\.fff");
                 var endTimeFormatted = segmentVM.EndTime.ToString(@"hh\:mm\:ss\.fff");
 
-                sb.AppendLine($"-ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
+                sb.AppendLine($"ffmpeg -ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
             }
         }
         return sb.ToString().Trim();

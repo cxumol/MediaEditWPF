@@ -8,14 +8,19 @@ public class FfmpegService
 {
     public async Task ExecuteAsync(FfmpegTask task, string? ffmpegPath)
     {
-        ffmpegPath = ffmpegPath ?? "ffmpeg.exe";
+        ffmpegPath ??= "ffmpeg.exe";
         task.Status = FfmpegTask.TaskStatus.Running;
-        task.LogOutput = $"Executing: {ffmpegPath} {task.Command}\n\n";
+        var cmdArgs = task.Command.TrimStart()
+            .StartsWith("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                ? task.Command.TrimStart()[(task.Command.TrimStart()
+                    .StartsWith("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) ? 10 : 6)..]
+                : task.Command;
+        task.LogOutput = $"Executing: {ffmpegPath} {cmdArgs}\n\n";
 
         var processStartInfo = new ProcessStartInfo
         {
             FileName = ffmpegPath,
-            Arguments = task.Command,
+            Arguments = cmdArgs,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,

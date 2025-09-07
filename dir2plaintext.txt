@@ -316,7 +316,7 @@ MainWindow.xaml
 
                 <!-- A simple control panel -->
                 <StackPanel Grid.Row="1" Orientation="Vertical">
-                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0"
+                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0" Background="Transparent"
                         MouseLeftButtonDown="TimelineGrid_MouseLeftButtonDown">
                         <!-- The base slider for seeking -->
                         <Slider x:Name="MainSlider" VerticalAlignment="Center"
@@ -342,7 +342,7 @@ MainWindow.xaml
 
     <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-            <Canvas x:Name="SegmentsCanvas"/>
+            <Canvas x:Name="SegmentsCanvas" Background="Transparent"/>
         </ItemsPanelTemplate>
     </ItemsControl.ItemsPanel>
 
@@ -362,6 +362,7 @@ MainWindow.xaml
 
     <ItemsControl.ItemTemplate>
         <DataTemplate>
+            <Grid>
             <Border BorderThickness="2" Height="20" VerticalAlignment="Center">
                 <Border.Style>
                     <Style TargetType="Border">
@@ -377,32 +378,38 @@ MainWindow.xaml
                 </Border.Style>
                 
                         <Border.ToolTip> 
-                <ToolTip Background="White" Foreground="Black" BorderBrush="Black" BorderThickness="1">
-                    <StackPanel Margin="5">
-                        <TextBlock>
-                            <Run Text="StartTime: "/>
-                            <Run Text="{Binding StartTime, FallbackValue='Binding FAIL'}"/>
-                        </TextBlock>
-                        <TextBlock>
-                            <Run Text="EndTime: "/>
-                            <Run Text="{Binding EndTime, FallbackValue='Binding FAIL'}"/>
-                        </TextBlock>
-                    </StackPanel>
-                </ToolTip>
-            </Border.ToolTip>
+                            <ToolTip Background="White" Foreground="Black" BorderBrush="Black" BorderThickness="1">
+                                <StackPanel Margin="5">
+                                    <TextBlock>
+                                        <Run Text="StartTime: "/>
+                                        <Run Text="{Binding StartTime, FallbackValue='Binding FAIL'}"/>
+                                    </TextBlock>
+                                    <TextBlock>
+                                        <Run Text="EndTime: "/>
+                                        <Run Text="{Binding EndTime, FallbackValue='Binding FAIL'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </ToolTip>
+                        </Border.ToolTip>
 
-                <Border.Width>
-                    <MultiBinding Converter="{StaticResource SegmentDurationToWidthConverter}">
-                        <Binding Path="StartTime"/>
-                        <Binding Path="EndTime"/>
-                        <Binding Source="{StaticResource DataContextProxy}" Path="Data.PlayerViewModel.Duration"/>
-                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                    </MultiBinding>
-                </Border.Width>
-            </Border>
-        </DataTemplate>
-    </ItemsControl.ItemTemplate>
-</ItemsControl>
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource SegmentDurationToWidthConverter}">
+                                    <Binding Path="StartTime"/>
+                                    <Binding Path="EndTime"/>
+                                    <Binding Source="{StaticResource DataContextProxy}" Path="Data.PlayerViewModel.Duration"/>
+                                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                </MultiBinding>
+                            </Border.Width>
+                        </Border>
+                        <!-- drag to resize -->
+                        <Rectangle Fill="Transparent" Width="10" HorizontalAlignment="Left" Cursor="SizeWE"
+                   MouseLeftButtonDown="Handle_MouseLeftButtonDown" Tag="Start"/>
+                        <Rectangle Fill="Transparent" Width="10" HorizontalAlignment="Right" Cursor="SizeWE"
+                   MouseLeftButtonDown="Handle_MouseLeftButtonDown" Tag="End"/>
+                    </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
                     </Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Content="Play/Pause" Margin="5" Command="{Binding PlayerViewModel.PlayPauseCommand}"/>
@@ -411,10 +418,10 @@ MainWindow.xaml
                             <Run Text="/"/>
                             <Run Text="{Binding PlayerViewModel.FormattedDuration, FallbackValue='00:00:00.000'}"/>
                         </TextBlock>
-                        <!-- Add data pager buttons -->
                         <TextBlock Text="{Binding CurrentMediaFileIndexForDisplay}" VerticalAlignment="Center" Margin="10,0"/>
                         <Button Content="Prev" Margin="5" Command="{Binding PrevFileCommand}"/>
                         <Button Content="Next" Margin="5" Command="{Binding NextFileCommand}"/>
+                        <Button Content="Unload All Media" Margin="20,5,5,5" Command="{Binding UnloadAllMediaCommand}"/>
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -436,12 +443,18 @@ using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using MediaEditWPF.ViewModels;
+using System.Windows.Shapes;
+using MediaEditWPF.Models;
 
 
 namespace MediaEditWPF;
 
 public partial class MainWindow : Window
 {
+    private bool _isDraggingHandle = false;
+    private CutSegment? _draggedSegment;
+    private string? _draggedHandleType;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -451,13 +464,13 @@ public partial class MainWindow : Window
         DataContext = new MainViewModel();
     }
 
-    private void Grid_Drop(object sender, DragEventArgs e)
+    private async void Grid_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && DataContext is MainViewModel vm)
             {
-                vm.LoadMediaFiles(files);
+                await vm.LoadMediaFilesAsync(files);
             }
         }
     }
@@ -479,37 +492,87 @@ public partial class MainWindow : Window
         }
     }
 
-private void TimelineGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-{
-    if (sender is not Grid grid || DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0)
+    private TimeSpan GetTimeFromPosition(Point position, FrameworkElement container)
     {
-        return;
-    }
-
-    // Calculate the position of the click as a percentage of the grid's width
-    double clickPosition = e.GetPosition(grid).X;
-    double gridWidth = grid.ActualWidth;
-    double progressRatio = clickPosition / gridWidth;
-
-    // Ensure the ratio is within bounds [0, 1]
-    progressRatio = Math.Clamp(progressRatio, 0.0, 1.0);
-
-    // Calculate the target time
-    long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
-    var targetTime = TimeSpan.FromMilliseconds(targetMilliseconds);
-
-    if (e.ClickCount == 1)
-    { // Single-click: Command the player to seek
-        vm.PlayerViewModel.Seek(targetTime);
-    }
-    else if (e.ClickCount == 2)
-    { // Double-click: Update the nearest segment handle in the ViewModel
-        if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
+        if (DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0)
         {
-            losslessCutVm.UpdateNearestSegmentHandle(targetTime);
+            return TimeSpan.Zero;
+        }
+
+        double progressRatio = Math.Clamp(position.X / container.ActualWidth, 0.0, 1.0);
+        long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
+        return TimeSpan.FromMilliseconds(targetMilliseconds);
+    }
+    private void TimelineGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Grid grid || DataContext is not MainViewModel vm) return;
+
+        var clickedTime = GetTimeFromPosition(e.GetPosition(grid), grid);
+
+        if (e.ClickCount == 1)
+        {
+            // Always seek on single click
+            vm.PlayerViewModel.Seek(clickedTime);
+        }
+        else if (e.ClickCount == 2)
+        {
+            if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
+            {
+                // Let the ViewModel handle the logic of adding a new segment
+                losslessCutVm.AddSegmentAt(clickedTime);
+            }
         }
     }
-}
+    private void Handle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is Rectangle handle && handle.DataContext is CutSegment segment)
+        {
+            _isDraggingHandle = true;
+            _draggedSegment = segment;
+            _draggedHandleType = handle.Tag as string;
+
+            // Make this the active segment
+            if (DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm })
+            {
+                lcvm.SelectedSegment = segment;
+            }
+
+            handle.CaptureMouse();
+            e.Handled = true; // Prevent TimelineGrid's click event
+        }
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_isDraggingHandle && _draggedSegment != null && DataContext is MainViewModel vm)
+        {
+            var newTime = GetTimeFromPosition(e.GetPosition(TimelineGrid), TimelineGrid);
+
+            // Update segment and seek player
+            if (_draggedHandleType == "Start" && newTime < _draggedSegment.EndTime)
+            {
+                _draggedSegment.StartTime = newTime;
+                vm.PlayerViewModel.Seek(newTime);
+            }
+            else if (_draggedHandleType == "End" && newTime > _draggedSegment.StartTime)
+            {
+                _draggedSegment.EndTime = newTime;
+                vm.PlayerViewModel.Seek(newTime);
+            }
+        }
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (_isDraggingHandle)
+        {
+            _isDraggingHandle = false;
+            _draggedSegment = null;
+            _draggedHandleType = null;
+            Mouse.Capture(null);
+        }
+    }
 }
 ```
 
@@ -600,14 +663,19 @@ public class FfmpegService
 {
     public async Task ExecuteAsync(FfmpegTask task, string? ffmpegPath)
     {
-        ffmpegPath = ffmpegPath ?? "ffmpeg.exe";
+        ffmpegPath ??= "ffmpeg.exe";
         task.Status = FfmpegTask.TaskStatus.Running;
-        task.LogOutput = $"Executing: {ffmpegPath} {task.Command}\n\n";
+        var cmdArgs = task.Command.TrimStart()
+            .StartsWith("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                ? task.Command.TrimStart()[(task.Command.TrimStart()
+                    .StartsWith("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) ? 10 : 6)..]
+                : task.Command;
+        task.LogOutput = $"Executing: {ffmpegPath} {cmdArgs}\n\n";
 
         var processStartInfo = new ProcessStartInfo
         {
             FileName = ffmpegPath,
-            Arguments = task.Command,
+            Arguments = cmdArgs,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -708,6 +776,7 @@ namespace MediaEditWPF.ViewModels;
 
 public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
 {
+    public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
     public event Action<TimeSpan>? SeekRequested;
 
@@ -718,6 +787,21 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     partial void OnIsExcludeModeChanged(bool value)
     {
         ParametersChanged?.Invoke();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultSegmentDurationSeconds))]
+    private TimeSpan _defaultSegmentDuration = TimeSpan.FromSeconds(10);
+    public double DefaultSegmentDurationSeconds
+    {
+        get => DefaultSegmentDuration.TotalSeconds;
+        set
+        {
+            if (value > 0 && Math.Abs(DefaultSegmentDuration.TotalSeconds - value) > 0.001)
+            { // System.TimeSpan.TotalSeconds is read-only, so add setter with OnPropertyChanged
+                DefaultSegmentDuration = TimeSpan.FromSeconds(value);
+            }
+        }
     }
 
     [ObservableProperty]
@@ -743,10 +827,23 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     [RelayCommand]
     private void AddSegment()
     {
-        var myCutSegment = new CutSegment { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromSeconds(10) };
+        var currentTime = Player?.Time ?? 0;
+        var newStartTime = TimeSpan.FromMilliseconds(currentTime);
+        var myCutSegment = new CutSegment { StartTime = newStartTime, EndTime = newStartTime + DefaultSegmentDuration };
 
         myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
 
+        Segments.Add(myCutSegment);
+        SelectedSegment = myCutSegment;
+        ParametersChanged?.Invoke();
+    }
+
+    public void AddSegmentAt(TimeSpan time)
+    {
+        var myCutSegment = new CutSegment{StartTime = time, EndTime = time + DefaultSegmentDuration};
+
+        myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
+        
         Segments.Add(myCutSegment);
         SelectedSegment = myCutSegment;
         ParametersChanged?.Invoke();
@@ -836,7 +933,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var startTimeFormatted = segmentVM.StartTime.ToString(@"hh\:mm\:ss\.fff");
                 var endTimeFormatted = segmentVM.EndTime.ToString(@"hh\:mm\:ss\.fff");
 
-                sb.AppendLine($"-ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
+                sb.AppendLine($"ffmpeg -ss {startTimeFormatted} -to {endTimeFormatted} -accurate_seek -i \"{inputPath}\" -codec copy -avoid_negative_ts 1 \"{outputPath}\"");
             }
         }
         return sb.ToString().Trim();
@@ -868,10 +965,10 @@ public partial class MainViewModel : ViewModelBase
     private readonly FfmpegService _ffmpegService;
 
     /// <summary>
-    /// The currently active scenario ViewModel, bound to the ContentControl in the right panel.
+    /// Bound to right panel ContentControl
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveSegments))] // To notify ActiveSegments has changed
+    [NotifyPropertyChangedFor(nameof(ActiveSegments))]
     private ViewModelBase? _currentScenarioViewModel;
 
     /// <summary>
@@ -907,10 +1004,10 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel()
     {
         _ffmpegService = new FfmpegService();
-        _losslessCutViewModel = new LosslessCutViewModel();
         _settingsViewModel = new SettingsViewModel();
 
         PlayerViewModel = new PlayerViewModel();
+        _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
             if (args.PropertyName == nameof(PlayerViewModel.Duration))
@@ -935,8 +1032,7 @@ public partial class MainViewModel : ViewModelBase
             GeneratedCommands = scenario.GenerateCommands(MediaFiles);
         }
         else
-        {
-            // For scenarios like Settings that don't generate commands
+        { // For scenarios like Settings that don't generate commands
             GeneratedCommands = "This view does not generate commands.";
         }
     }
@@ -945,39 +1041,35 @@ public partial class MainViewModel : ViewModelBase
     /// Loads a list of media files dropped by the user.
     /// </summary>
     /// <param name="filePaths">An array of absolute file paths.</param>
-    public void LoadMediaFiles(string[] filePaths)
+    public async Task LoadMediaFilesAsync(string[] filePaths)
     {
+        await PlayerViewModel.UnloadMediaAsync();
         MediaFiles.Clear();
         foreach (var file in filePaths)
         {
-            // In a real scenario, you might use ffprobe here to get duration
             MediaFiles.Add(new MediaFile { FilePath = file });
         }
-
-        if (MediaFiles.Any())
-        {
-            CurrentMediaFileIndex = 0; // Load the first file
-        }
-        else
-        {
-            CurrentMediaFileIndex = -1; // No files loaded
-        }
+        CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1; 
+        // UI updates
         UpdateGeneratedCommands();
+        UnloadAllMediaCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>
-    /// This method is auto-called by the CommunityToolkit when CurrentMediaFileIndex changes.
-    /// </summary>
     partial void OnCurrentMediaFileIndexChanged(int value)
     {
-        if (value >= 0 && value < MediaFiles.Count)
+        _ = UpdatePlayerMediaAsync(value);
+    }
+    private async Task UpdatePlayerMediaAsync(int newIndex)
+    {
+        if (newIndex >= 0 && newIndex < MediaFiles.Count)
         {
-            var fileToLoad = MediaFiles[value];
-            PlayerViewModel.LoadMedia(fileToLoad.FilePath);
+            var fileToLoad = MediaFiles[newIndex];
+            await PlayerViewModel.LoadMediaAsync(fileToLoad.FilePath);
         }
         else
         {
-            PlayerViewModel.UnloadMedia();
+            // unload if -1
+            await PlayerViewModel.UnloadMediaAsync();
         }
         UpdateGeneratedCommands();
     }
@@ -1036,6 +1128,16 @@ public partial class MainViewModel : ViewModelBase
         CurrentMediaFileIndex++;
     }
     private bool CanGoNext() => CurrentMediaFileIndex < MediaFiles.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanUnloadAllMedia))]
+    private void UnloadAllMedia()
+    {
+        MediaFiles.Clear();
+        CurrentMediaFileIndex = -1; // triggers OnCurrentMediaFileIndexChanged, calls PlayerViewModel.UnloadMedia()
+        ReviewMessages = "All media files have been unloaded.";
+        UnloadAllMediaCommand.NotifyCanExecuteChanged();
+    }
+    private bool CanUnloadAllMedia() => MediaFiles.Any();
 
     // --- Bottom TabControl ---
     public ObservableCollection<FfmpegTask> Tasks { get; } = new();
@@ -1104,6 +1206,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
 {
     private readonly LibVLC _libVLC;
     private MediaPlayer _mediaPlayer;
+    private Media? _media;
     public bool IsUserDraggingSlider { get; set; } = false;
 
     [ObservableProperty]
@@ -1138,29 +1241,41 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     {
         _libVLC = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVLC);
-        RegisterEvents();
+        RegisterEvents(); 
     }
     
-    public void LoadMedia(string filePath)
+    public async Task LoadMediaAsync(string filePath)
     {
-        _mediaPlayer.Stop();
-        
-        using var media = new Media(_libVLC, new Uri(filePath));
-        _mediaPlayer.Media = media;
-        IsMediaLoaded = true;
-        
-        PlayPause();
+        if (IsMediaLoaded) await UnloadMediaAsync();
+
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            _media = new Media(_libVLC, new Uri(filePath));
+            _mediaPlayer.Media = _media;
+            IsMediaLoaded = true;
+            _mediaPlayer.Play();
+        });
     }
-    
-    public void UnloadMedia()
+    public void LoadMedia(string filePath) { /* Moved to LoadMediaAsync */ }
+    public async Task UnloadMediaAsync()
     {
-        _mediaPlayer.Stop();
-        _mediaPlayer.Media = null;
-        IsMediaLoaded = false;
-        Time = 0;
-        Duration = 0;
-        IsPlaying = false;
+        if (!IsMediaLoaded) return;
+        if (_mediaPlayer.IsPlaying)
+        {
+            await Task.Run(() => _mediaPlayer.Stop());
+        }
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            _mediaPlayer.Media = null;
+            _media?.Dispose();
+            _media = null;
+            IsMediaLoaded = false;
+            Time = 0;
+            Duration = 0;
+            IsPlaying = false;
+        });
     }
+    public void UnloadMedia() { /* Moved to UnloadMediaAsync */ }
 
     public void Seek(TimeSpan time)
     {
@@ -1210,13 +1325,7 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
     }
     private void RegisterEvents()
     {
-        _mediaPlayer.TimeChanged += (s, e) =>
-        { // Only update from player if the user is not dragging the slider
-            if (!IsUserDraggingSlider)
-            {
-                Application.Current.Dispatcher.Invoke(() => Time = e.Time);
-            }
-        };
+        _mediaPlayer.TimeChanged += Player_TimeChanged;
         _mediaPlayer.LengthChanged += Player_LengthChanged;
         _mediaPlayer.Playing += Player_Playing;
         _mediaPlayer.Paused += Player_Paused;
@@ -1278,6 +1387,11 @@ Views/LosslessCutView.xaml
     <Grid>
         <StackPanel Margin="10">
             <CheckBox Content="Exclude selected segments (2-pass)" IsChecked="{Binding IsExcludeMode}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                <TextBlock Text="Default Duration (s):" VerticalAlignment="Center"/>
+                <TextBox Text="{Binding DefaultSegmentDurationSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
+                        Width="50" Margin="5,0"/>
+            </StackPanel>
             <TextBlock Text="Segments:" Margin="0,10,0,5"/>
             <ListView ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegment}" MaxHeight="300">
                 <ListView.View>

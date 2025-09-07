@@ -100,7 +100,7 @@
 
                 <!-- A simple control panel -->
                 <StackPanel Grid.Row="1" Orientation="Vertical">
-                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0"
+                    <Grid x:Name="TimelineGrid" Height="30" Margin="5,0" Background="Transparent"
                         MouseLeftButtonDown="TimelineGrid_MouseLeftButtonDown">
                         <!-- The base slider for seeking -->
                         <Slider x:Name="MainSlider" VerticalAlignment="Center"
@@ -126,7 +126,7 @@
 
     <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-            <Canvas x:Name="SegmentsCanvas"/>
+            <Canvas x:Name="SegmentsCanvas" Background="Transparent"/>
         </ItemsPanelTemplate>
     </ItemsControl.ItemsPanel>
 
@@ -146,6 +146,7 @@
 
     <ItemsControl.ItemTemplate>
         <DataTemplate>
+            <Grid>
             <Border BorderThickness="2" Height="20" VerticalAlignment="Center">
                 <Border.Style>
                     <Style TargetType="Border">
@@ -161,32 +162,38 @@
                 </Border.Style>
                 
                         <Border.ToolTip> 
-                <ToolTip Background="White" Foreground="Black" BorderBrush="Black" BorderThickness="1">
-                    <StackPanel Margin="5">
-                        <TextBlock>
-                            <Run Text="StartTime: "/>
-                            <Run Text="{Binding StartTime, FallbackValue='Binding FAIL'}"/>
-                        </TextBlock>
-                        <TextBlock>
-                            <Run Text="EndTime: "/>
-                            <Run Text="{Binding EndTime, FallbackValue='Binding FAIL'}"/>
-                        </TextBlock>
-                    </StackPanel>
-                </ToolTip>
-            </Border.ToolTip>
+                            <ToolTip Background="White" Foreground="Black" BorderBrush="Black" BorderThickness="1">
+                                <StackPanel Margin="5">
+                                    <TextBlock>
+                                        <Run Text="StartTime: "/>
+                                        <Run Text="{Binding StartTime, FallbackValue='Binding FAIL'}"/>
+                                    </TextBlock>
+                                    <TextBlock>
+                                        <Run Text="EndTime: "/>
+                                        <Run Text="{Binding EndTime, FallbackValue='Binding FAIL'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </ToolTip>
+                        </Border.ToolTip>
 
-                <Border.Width>
-                    <MultiBinding Converter="{StaticResource SegmentDurationToWidthConverter}">
-                        <Binding Path="StartTime"/>
-                        <Binding Path="EndTime"/>
-                        <Binding Source="{StaticResource DataContextProxy}" Path="Data.PlayerViewModel.Duration"/>
-                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                    </MultiBinding>
-                </Border.Width>
-            </Border>
-        </DataTemplate>
-    </ItemsControl.ItemTemplate>
-</ItemsControl>
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource SegmentDurationToWidthConverter}">
+                                    <Binding Path="StartTime"/>
+                                    <Binding Path="EndTime"/>
+                                    <Binding Source="{StaticResource DataContextProxy}" Path="Data.PlayerViewModel.Duration"/>
+                                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                </MultiBinding>
+                            </Border.Width>
+                        </Border>
+                        <!-- drag to resize -->
+                        <Rectangle Fill="Transparent" Width="10" HorizontalAlignment="Left" Cursor="SizeWE"
+                   MouseLeftButtonDown="Handle_MouseLeftButtonDown" Tag="Start"/>
+                        <Rectangle Fill="Transparent" Width="10" HorizontalAlignment="Right" Cursor="SizeWE"
+                   MouseLeftButtonDown="Handle_MouseLeftButtonDown" Tag="End"/>
+                    </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
                     </Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Content="Play/Pause" Margin="5" Command="{Binding PlayerViewModel.PlayPauseCommand}"/>
@@ -195,10 +202,10 @@
                             <Run Text="/"/>
                             <Run Text="{Binding PlayerViewModel.FormattedDuration, FallbackValue='00:00:00.000'}"/>
                         </TextBlock>
-                        <!-- Add data pager buttons -->
                         <TextBlock Text="{Binding CurrentMediaFileIndexForDisplay}" VerticalAlignment="Center" Margin="10,0"/>
                         <Button Content="Prev" Margin="5" Command="{Binding PrevFileCommand}"/>
                         <Button Content="Next" Margin="5" Command="{Binding NextFileCommand}"/>
+                        <Button Content="Unload All Media" Margin="20,5,5,5" Command="{Binding UnloadAllMediaCommand}"/>
                     </StackPanel>
                 </StackPanel>
             </Grid>

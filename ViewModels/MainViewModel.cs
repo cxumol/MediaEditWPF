@@ -20,10 +20,10 @@ public partial class MainViewModel : ViewModelBase
     private readonly FfmpegService _ffmpegService;
 
     /// <summary>
-    /// The currently active scenario ViewModel, bound to the ContentControl in the right panel.
+    /// Bound to right panel ContentControl
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveSegments))] // To notify ActiveSegments has changed
+    [NotifyPropertyChangedFor(nameof(ActiveSegments))]
     private ViewModelBase? _currentScenarioViewModel;
 
     /// <summary>
@@ -59,10 +59,10 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel()
     {
         _ffmpegService = new FfmpegService();
-        _losslessCutViewModel = new LosslessCutViewModel();
         _settingsViewModel = new SettingsViewModel();
 
         PlayerViewModel = new PlayerViewModel();
+        _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
             if (args.PropertyName == nameof(PlayerViewModel.Duration))
@@ -81,14 +81,13 @@ public partial class MainViewModel : ViewModelBase
 
     private void UpdateGeneratedCommands()
     {
-        ReviewMessages += $"\nDEBUG: {CurrentScenarioViewModel}";
+        // ReviewMessages += $"\nDEBUG: {CurrentScenarioViewModel}";
         if (CurrentScenarioViewModel is IScenarioViewModel scenario)
         {
             GeneratedCommands = scenario.GenerateCommands(MediaFiles);
         }
         else
-        {
-            // For scenarios like Settings that don't generate commands
+        { // For scenarios like Settings that don't generate commands
             GeneratedCommands = "This view does not generate commands.";
         }
     }
@@ -97,39 +96,37 @@ public partial class MainViewModel : ViewModelBase
     /// Loads a list of media files dropped by the user.
     /// </summary>
     /// <param name="filePaths">An array of absolute file paths.</param>
-    public void LoadMediaFiles(string[] filePaths)
+    public async Task LoadMediaFilesAsync(string[] filePaths)
     {
+        CurrentMediaFileIndex = -1; // trigger unload all
+        await PlayerViewModel.UnloadMediaAsync(); // ensure unload completion before load new
+
         MediaFiles.Clear();
         foreach (var file in filePaths)
         {
-            // In a real scenario, you might use ffprobe here to get duration
             MediaFiles.Add(new MediaFile { FilePath = file });
         }
-
-        if (MediaFiles.Any())
-        {
-            CurrentMediaFileIndex = 0; // Load the first file
-        }
-        else
-        {
-            CurrentMediaFileIndex = -1; // No files loaded
-        }
+        CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1; 
+        // UI updates
         UpdateGeneratedCommands();
+        UnloadAllMediaCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>
-    /// This method is auto-called by the CommunityToolkit when CurrentMediaFileIndex changes.
-    /// </summary>
     partial void OnCurrentMediaFileIndexChanged(int value)
     {
-        if (value >= 0 && value < MediaFiles.Count)
+        _ = UpdatePlayerMediaAsync(value);
+    }
+    private async Task UpdatePlayerMediaAsync(int newIndex)
+    {
+        if (newIndex >= 0 && newIndex < MediaFiles.Count)
         {
-            var fileToLoad = MediaFiles[value];
-            PlayerViewModel.LoadMedia(fileToLoad.FilePath);
+            var fileToLoad = MediaFiles[newIndex];
+            await PlayerViewModel.LoadMediaAsync(fileToLoad.FilePath);
         }
         else
         {
-            PlayerViewModel.UnloadMedia();
+            // unload if -1
+            await PlayerViewModel.UnloadMediaAsync();
         }
         UpdateGeneratedCommands();
     }
@@ -188,6 +185,16 @@ public partial class MainViewModel : ViewModelBase
         CurrentMediaFileIndex++;
     }
     private bool CanGoNext() => CurrentMediaFileIndex < MediaFiles.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanUnloadAllMedia))]
+    private void UnloadAllMedia()
+    {
+        MediaFiles.Clear();
+        CurrentMediaFileIndex = -1; // triggers OnCurrentMediaFileIndexChanged, calls PlayerViewModel.UnloadMedia()
+        ReviewMessages = "All media files have been unloaded.";
+        UnloadAllMediaCommand.NotifyCanExecuteChanged();
+    }
+    private bool CanUnloadAllMedia() => MediaFiles.Any();
 
     // --- Bottom TabControl ---
     public ObservableCollection<FfmpegTask> Tasks { get; } = new();
