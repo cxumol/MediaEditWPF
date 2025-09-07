@@ -53,7 +53,26 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
 
     public LosslessCutViewModel()
     {
-        Segments.CollectionChanged += (s, e) => { ParametersChanged?.Invoke(); ClearSegmentsCommand.NotifyCanExecuteChanged(); };
+        Segments.CollectionChanged += (s, e) => 
+        {
+            if (e.NewItems != null)
+            {
+                foreach (CutSegment segment in e.NewItems)
+                {
+                    segment.PropertyChanged += OnSegmentPropertyChanged;
+                }
+            }
+            if (e.OldItems != null)
+            {
+                foreach (CutSegment segment in e.OldItems)
+                {
+                    segment.PropertyChanged -= OnSegmentPropertyChanged;
+                }
+            }
+
+            ParametersChanged?.Invoke(); 
+            ClearSegmentsCommand.NotifyCanExecuteChanged(); 
+        };
         ClearSegmentsCommand.NotifyCanExecuteChanged();
     }
     
@@ -76,7 +95,17 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         ParametersChanged?.Invoke();
         RemoveSegmentCommand.NotifyCanExecuteChanged();
     }
-    
+    private void OnSegmentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        // This is the existing event handler
+        ParametersChanged?.Invoke(); 
+
+        // Add this check to trigger sorting
+        if (e.PropertyName == nameof(CutSegment.StartTime))
+        {
+            SortSegments();
+        }
+    }
 
     // --- Commands ---
     [RelayCommand]
@@ -90,10 +119,22 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     public void AddSegmentAt(TimeSpan time)
     {
         var myCutSegment = new CutSegment { StartTime = time, EndTime = time + DefaultSegmentDuration };
-        myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
         Segments.Add(myCutSegment);
+        SortSegments();
         SelectedSegment = myCutSegment;
-        // ParametersChanged is invoked by the CollectionChanged event
+    }
+    private void SortSegments()
+    {
+        var sorted = Segments.OrderBy(s => s.StartTime).ToList();
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            var item = sorted[i];
+            int oldIndex = Segments.IndexOf(item);
+            if (oldIndex != i)
+            {
+                Segments.Move(oldIndex, i);
+            }
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveSegment))]
