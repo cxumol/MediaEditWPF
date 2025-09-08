@@ -25,15 +25,64 @@
         <converters:SegmentDurationToWidthConverter x:Key="SegmentDurationToWidthConverter"/>
         <converters:MultiBindingDebugConverter x:Key="MultiBindingDebugConverter"/>
         <utils:BindingProxy x:Key="DataContextProxy" Data="{Binding DataContext, ElementName=MyMainWindow}"/>
+        <Style x:Key="ScenarioToggleButtonStyle" TargetType="RadioButton">
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Background" Value="#F0F0F0"/>
+            <Setter Property="BorderBrush" Value="Gray"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1,1,2,2"> <!-- Classic raised look -->
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- Mouse over makes it glow slightly -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#E5E5E5"/>
+                            </Trigger>
+                            <!-- Checked state gives the "sunken" or "pressed" look -->
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#D5D5D5"/>
+                                <Setter TargetName="border" Property="BorderThickness" Value="2,2,1,1"/> 
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <converters:EqualityToBooleanConverter x:Key="EqualityToBooleanConverter"/>
     </Window.Resources>
 
     <DockPanel>
         <!-- left -->
-        <StackPanel DockPanel.Dock="Left" Width="150" Background="#F0F0F0">
-            <Button Content="Lossless Cut" Margin="5" Padding="5" Command="{Binding ShowLosslessCutViewCommand}"/>
-            <!-- more btn TBD -->
-            <Button Content="Settings" Margin="5" Padding="5" Command="{Binding ShowSettingsViewCommand}"/>
-        </StackPanel>
+        <ItemsControl DockPanel.Dock="Left" Width="150" Background="#F0F0F0"
+                  ItemsSource="{Binding Scenarios}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <!-- Use RadioButton instead of Button -->
+                    <RadioButton Content="{Binding DisplayName}"
+                                Command="{Binding SwitchCommand}"
+                                Style="{StaticResource ScenarioToggleButtonStyle}"
+                                GroupName="ScenarioSelection"> <!-- Group ensures only one is checked -->
+
+                        <!-- IsChecked is true when this item's VM matches the current active VM -->
+                        <RadioButton.IsChecked>
+                            <MultiBinding Converter="{StaticResource EqualityToBooleanConverter}">
+                                <Binding Path="DataContext.CurrentScenarioViewModel" 
+                                        RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                <Binding Path="ViewModelInstance"/>
+                            </MultiBinding>
+                        </RadioButton.IsChecked>
+                    </RadioButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <!-- btm -->
         <TabControl DockPanel.Dock="Bottom" Height="200">
@@ -80,7 +129,7 @@
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}"/>
-                                <GridViewColumn Header="ExitCode" DisplayMemberBinding="{Binding ExitCode}"/>
+                                <GridViewColumn Header="Result" DisplayMemberBinding="{Binding FormattedExitCode}"/>
                             </GridView>
                         </ListView.View>
                     </ListView>

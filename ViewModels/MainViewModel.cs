@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Collections.ObjectModel;
-using System.Windows;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -13,13 +13,16 @@ namespace MediaEditWPF.ViewModels;
 // ViewModelBase inhereted [ObservableObject]
 public partial class MainViewModel : ViewModelBase
 {
-    public string MainWindowTitle { get; set; } = "MediaEditWPF";
+    [ObservableProperty]
+    private string _mainWindowTitle = "MediaEditWPF";
 
     // --- Services and Settings ---
     private readonly SettingsService _settingsService;
     private readonly FfmpegService _ffmpegService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
+    public record ScenarioInfo(string DisplayName, ViewModelBase ViewModelInstance, IRelayCommand SwitchCommand);
+    public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
     private readonly LosslessCutViewModel _losslessCutViewModel;
     private readonly SettingsViewModel _settingsViewModel;
 
@@ -67,8 +70,12 @@ public partial class MainViewModel : ViewModelBase
         _ffmpegService = new FfmpegService();
 
         PlayerViewModel = new PlayerViewModel();
+
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
+
+        Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel, ShowLosslessCutViewCommand));
+        Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel, ShowSettingsViewCommand));
         
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
@@ -181,11 +188,12 @@ public partial class MainViewModel : ViewModelBase
         {
             var fileToLoad = MediaFiles[newIndex];
             await PlayerViewModel.LoadMediaAsync(fileToLoad.FilePath);
+            MainWindowTitle = $"MediaEditWPF: {Path.GetFileName(fileToLoad.FilePath)}";
         }
         else
-        {
-            // unload if -1
+        { // unload if -1
             await PlayerViewModel.UnloadMediaAsync();
+            MainWindowTitle = "MediaEditWPF";
         }
         UpdateGeneratedCommands();
     }

@@ -109,6 +109,34 @@ public class EnumToBooleanConverter : IValueConverter
 }
 ```
 
+Converters/EqualityToBooleanConverter.cs
+```cs
+using System.Globalization;
+using System.Windows.Data;
+
+namespace MediaEditWPF.Converters;
+
+/// <summary>
+/// singleton `return true if val1==val2`
+/// to check the active RadioButton
+/// </summary>
+public class EqualityToBooleanConverter : IMultiValueConverter
+{
+    public static readonly EqualityToBooleanConverter Instance = new();
+
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values == null || values.Length < 2) return false;
+        return Equals(values[0], values[1]);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    { // just to handle the state change.
+        return [Binding.DoNothing, Binding.DoNothing];
+    }
+}
+```
+
 Converters/MultiBindingDebugConverter.cs
 ```cs
 // Converters/MultiBindingDebugConverter.cs
@@ -269,15 +297,64 @@ MainWindow.xaml
         <converters:SegmentDurationToWidthConverter x:Key="SegmentDurationToWidthConverter"/>
         <converters:MultiBindingDebugConverter x:Key="MultiBindingDebugConverter"/>
         <utils:BindingProxy x:Key="DataContextProxy" Data="{Binding DataContext, ElementName=MyMainWindow}"/>
+        <Style x:Key="ScenarioToggleButtonStyle" TargetType="RadioButton">
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Background" Value="#F0F0F0"/>
+            <Setter Property="BorderBrush" Value="Gray"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1,1,2,2"> <!-- Classic raised look -->
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- Mouse over makes it glow slightly -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#E5E5E5"/>
+                            </Trigger>
+                            <!-- Checked state gives the "sunken" or "pressed" look -->
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#D5D5D5"/>
+                                <Setter TargetName="border" Property="BorderThickness" Value="2,2,1,1"/> 
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <converters:EqualityToBooleanConverter x:Key="EqualityToBooleanConverter"/>
     </Window.Resources>
 
     <DockPanel>
         <!-- left -->
-        <StackPanel DockPanel.Dock="Left" Width="150" Background="#F0F0F0">
-            <Button Content="Lossless Cut" Margin="5" Padding="5" Command="{Binding ShowLosslessCutViewCommand}"/>
-            <!-- more btn TBD -->
-            <Button Content="Settings" Margin="5" Padding="5" Command="{Binding ShowSettingsViewCommand}"/>
-        </StackPanel>
+        <ItemsControl DockPanel.Dock="Left" Width="150" Background="#F0F0F0"
+                  ItemsSource="{Binding Scenarios}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <!-- Use RadioButton instead of Button -->
+                    <RadioButton Content="{Binding DisplayName}"
+                                Command="{Binding SwitchCommand}"
+                                Style="{StaticResource ScenarioToggleButtonStyle}"
+                                GroupName="ScenarioSelection"> <!-- Group ensures only one is checked -->
+
+                        <!-- IsChecked is true when this item's VM matches the current active VM -->
+                        <RadioButton.IsChecked>
+                            <MultiBinding Converter="{StaticResource EqualityToBooleanConverter}">
+                                <Binding Path="DataContext.CurrentScenarioViewModel" 
+                                        RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                <Binding Path="ViewModelInstance"/>
+                            </MultiBinding>
+                        </RadioButton.IsChecked>
+                    </RadioButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <!-- btm -->
         <TabControl DockPanel.Dock="Bottom" Height="200">
@@ -324,7 +401,7 @@ MainWindow.xaml
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}"/>
-                                <GridViewColumn Header="ExitCode" DisplayMemberBinding="{Binding ExitCode}"/>
+                                <GridViewColumn Header="Result" DisplayMemberBinding="{Binding FormattedExitCode}"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
@@ -473,24 +550,20 @@ MainWindow.xaml
 
 MainWindow.xaml.cs
 ```cs
-﻿using System.Diagnostics;
+﻿// MainWindow.xaml.cs
+
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using MediaEditWPF.ViewModels;
-using System.Windows.Shapes;
 using MediaEditWPF.Models;
-
 
 namespace MediaEditWPF;
 
 public partial class MainWindow : Window
 {
-    private bool _isDraggingHandle = false;
-    private CutSegment? _draggedSegment;
-    private string? _draggedHandleType;
-
     public MainWindow()
     {
         InitializeComponent();
@@ -539,6 +612,7 @@ public partial class MainWindow : Window
         long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
         return TimeSpan.FromMilliseconds(targetMilliseconds);
     }
+
     private void TimelineGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Grid grid || DataContext is not MainViewModel vm) return;
@@ -547,66 +621,49 @@ public partial class MainWindow : Window
 
         if (e.ClickCount == 1)
         {
-            // Always seek on single click
             vm.PlayerViewModel.Seek(clickedTime);
         }
         else if (e.ClickCount == 2)
         {
             if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
             {
-                // Let the ViewModel handle the logic of adding a new segment
                 losslessCutVm.AddSegmentAt(clickedTime);
             }
         }
     }
+
     private void Handle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is Rectangle handle && handle.DataContext is CutSegment segment)
+        if (sender is FrameworkElement handle &&
+            handle.DataContext is CutSegment segment &&
+            DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm })
         {
-            _isDraggingHandle = true;
-            _draggedSegment = segment;
-            _draggedHandleType = handle.Tag as string;
-
-            // Make this the active segment
-            if (DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm })
-            {
-                lcvm.SelectedSegment = segment;
-            }
-
+            lcvm.StartSegmentDrag(segment, handle.Tag as string); // Notify VM
             handle.CaptureMouse();
             e.Handled = true; // Prevent TimelineGrid's click event
         }
     }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_isDraggingHandle && _draggedSegment != null && DataContext is MainViewModel vm)
+        if (e.LeftButton == MouseButtonState.Pressed &&
+            DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm } &&
+            lcvm.IsDraggingSegment)
         {
             var newTime = GetTimeFromPosition(e.GetPosition(TimelineGrid), TimelineGrid);
-
-            // Update segment and seek player
-            if (_draggedHandleType == "Start" && newTime < _draggedSegment.EndTime)
-            {
-                _draggedSegment.StartTime = newTime;
-                vm.PlayerViewModel.Seek(newTime);
-            }
-            else if (_draggedHandleType == "End" && newTime > _draggedSegment.StartTime)
-            {
-                _draggedSegment.EndTime = newTime;
-                vm.PlayerViewModel.Seek(newTime);
-            }
+            lcvm.UpdateSegmentDrag(newTime); // Notify VM of position change
         }
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_isDraggingHandle)
+        if (DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm } &&
+            lcvm.IsDraggingSegment)
         {
-            _isDraggingHandle = false;
-            _draggedSegment = null;
-            _draggedHandleType = null;
-            Mouse.Capture(null);
+            lcvm.EndSegmentDrag(); // Notify VM
+            Mouse.Capture(null); // Release mouse capture from the window
         }
     }
 }
@@ -699,15 +756,23 @@ public partial class CutSegment : ObservableObject
 Models/FfmpegTask.cs
 ```cs
 using CommunityToolkit.Mvvm.ComponentModel;
-namespace MediaEditWPF.Models; 
+namespace MediaEditWPF.Models;
 
-public partial class FfmpegTask : ObservableObject 
+public partial class FfmpegTask : ObservableObject
 {
     public enum TaskStatus { Waiting, Running, Completed, Failed }
     [ObservableProperty] private string _command = string.Empty;
     [ObservableProperty] private string _logOutput = string.Empty;
     [ObservableProperty] private TaskStatus _status;
-    [ObservableProperty] private int? _exitCode;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(FormattedExitCode))] private int? _exitCode;
+    public string FormattedExitCode
+    {
+        get
+        {
+            if (ExitCode is null) return string.Empty; // Task not finished yet
+            return ExitCode == 0 ? "Success" : $"Fail ({ExitCode})";
+        }
+    }
 }
 ```
 
@@ -798,12 +863,8 @@ Services/SettingsService.cs
 ```cs
 // Services/SettingsService.cs
 using MediaEditWPF.Models;
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Text;
-using System.Threading;
 
 namespace MediaEditWPF.Services;
 
@@ -971,6 +1032,9 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     public event Action<TimeSpan>? SeekRequested;
 
     private long _currentMediaDuration = 0;
+    private CutSegment? _draggedSegment;
+    private string? _draggedHandleType;
+    public bool IsDraggingSegment { get; private set; } = false;
 
     [ObservableProperty]
     private bool _isExcludeMode; // false for Keep, true for Exclude
@@ -1003,7 +1067,26 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
 
     public LosslessCutViewModel()
     {
-        Segments.CollectionChanged += (s, e) => { ParametersChanged?.Invoke(); ClearSegmentsCommand.NotifyCanExecuteChanged(); };
+        Segments.CollectionChanged += (s, e) => 
+        {
+            if (e.NewItems != null)
+            {
+                foreach (CutSegment segment in e.NewItems)
+                {
+                    segment.PropertyChanged += OnSegmentPropertyChanged;
+                }
+            }
+            if (e.OldItems != null)
+            {
+                foreach (CutSegment segment in e.OldItems)
+                {
+                    segment.PropertyChanged -= OnSegmentPropertyChanged;
+                }
+            }
+
+            ParametersChanged?.Invoke(); 
+            ClearSegmentsCommand.NotifyCanExecuteChanged(); 
+        };
         ClearSegmentsCommand.NotifyCanExecuteChanged();
     }
     
@@ -1026,7 +1109,11 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         ParametersChanged?.Invoke();
         RemoveSegmentCommand.NotifyCanExecuteChanged();
     }
-    
+    private void OnSegmentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        ParametersChanged?.Invoke();
+        if (e.PropertyName == nameof(CutSegment.StartTime)) SortSegments();
+    }
 
     // --- Commands ---
     [RelayCommand]
@@ -1040,10 +1127,55 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
     public void AddSegmentAt(TimeSpan time)
     {
         var myCutSegment = new CutSegment { StartTime = time, EndTime = time + DefaultSegmentDuration };
-        myCutSegment.PropertyChanged += (s, e) => ParametersChanged?.Invoke();
         Segments.Add(myCutSegment);
+        SortSegments();
         SelectedSegment = myCutSegment;
-        // ParametersChanged is invoked by the CollectionChanged event
+    }
+    private void SortSegments()
+    {
+        var sorted = Segments.OrderBy(s => s.StartTime).ToList();
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            var item = sorted[i];
+            int oldIndex = Segments.IndexOf(item);
+            if (oldIndex != i)
+            {
+                Segments.Move(oldIndex, i);
+            }
+        }
+    }
+
+    public void StartSegmentDrag(CutSegment segment, string? handleType)
+    {
+        if (handleType == null) return;
+        
+        IsDraggingSegment = true;
+        _draggedSegment = segment;
+        _draggedHandleType = handleType;
+        SelectedSegment = segment;
+    }
+
+    public void UpdateSegmentDrag(TimeSpan newTime)
+    {
+        if (!IsDraggingSegment || _draggedSegment == null) return;
+
+        if (_draggedHandleType == "Start" && newTime < _draggedSegment.EndTime)
+        {
+            _draggedSegment.StartTime = newTime;
+            SeekRequested?.Invoke(newTime);
+        }
+        else if (_draggedHandleType == "End" && newTime > _draggedSegment.StartTime)
+        {
+            _draggedSegment.EndTime = newTime;
+            SeekRequested?.Invoke(newTime);
+        }
+    }
+
+    public void EndSegmentDrag()
+    {
+        IsDraggingSegment = false;
+        _draggedSegment = null;
+        _draggedHandleType = null;
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveSegment))]
@@ -1122,7 +1254,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segment = segmentsToProcess[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.part{i + 1}{extension}");
-                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime, i == segmentsToProcess.Count - 1));
+                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime));
             }
         }
         else
@@ -1141,7 +1273,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var tempPath = Path.Combine(tempDir, $"_mediaedit_{fileUniqueId}_{i}{tempExtension}");
                 tempFilePaths.Add(tempPath);
                 
-                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime, i == segmentsToProcess.Count - 1));
+                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime));
             }
 
             // Pass 2: to merge temp segments
@@ -1165,11 +1297,10 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         return sb.ToString();
     }
 
-    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool isLastSegment, bool forceToTs = false)
+    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool forceToTs = false)
     {
         var startTimeFormatted = startTime.ToString(@"hh\:mm\:ss\.fff");
-        // omit -to if isLastSegment
-        var toArgument = isLastSegment ? "" : $"-to {endTime:hh\\:mm\\:ss\\.fff}";
+        var toArgument = $"-to {endTime:hh\\:mm\\:ss\\.fff}";
         // no need h264_mp4toannexb on newer ffmpeg versions
         var codecOptions = forceToTs ? "-c copy -bsf:v h264_mp4toannexb" : "-codec copy";
         
@@ -1182,7 +1313,7 @@ ViewModels/MainViewModel.cs
 ```cs
 using System.Collections;
 using System.Collections.ObjectModel;
-using System.Windows;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -1195,13 +1326,16 @@ namespace MediaEditWPF.ViewModels;
 // ViewModelBase inhereted [ObservableObject]
 public partial class MainViewModel : ViewModelBase
 {
-    public string MainWindowTitle { get; set; } = "MediaEditWPF";
+    [ObservableProperty]
+    private string _mainWindowTitle = "MediaEditWPF";
 
     // --- Services and Settings ---
     private readonly SettingsService _settingsService;
     private readonly FfmpegService _ffmpegService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
+    public record ScenarioInfo(string DisplayName, ViewModelBase ViewModelInstance, IRelayCommand SwitchCommand);
+    public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
     private readonly LosslessCutViewModel _losslessCutViewModel;
     private readonly SettingsViewModel _settingsViewModel;
 
@@ -1249,8 +1383,12 @@ public partial class MainViewModel : ViewModelBase
         _ffmpegService = new FfmpegService();
 
         PlayerViewModel = new PlayerViewModel();
+
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
+
+        Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel, ShowLosslessCutViewCommand));
+        Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel, ShowSettingsViewCommand));
         
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
@@ -1363,11 +1501,12 @@ public partial class MainViewModel : ViewModelBase
         {
             var fileToLoad = MediaFiles[newIndex];
             await PlayerViewModel.LoadMediaAsync(fileToLoad.FilePath);
+            MainWindowTitle = $"MediaEditWPF: {Path.GetFileName(fileToLoad.FilePath)}";
         }
         else
-        {
-            // unload if -1
+        { // unload if -1
             await PlayerViewModel.UnloadMediaAsync();
+            MainWindowTitle = "MediaEditWPF";
         }
         UpdateGeneratedCommands();
     }
@@ -1726,8 +1865,18 @@ Views/SettingsView.xaml
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:models="clr-namespace:MediaEditWPF.Models"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.Resources>
+        <ObjectDataProvider x:Key="TempFileClearPolicyEnum"
+                            MethodName="GetValues" 
+                            ObjectType="{x:Type sys:Enum}">
+            <ObjectDataProvider.MethodParameters>
+                <x:Type TypeName="models:TempFileClearPolicy"/>
+            </ObjectDataProvider.MethodParameters>
+        </ObjectDataProvider>
+    </UserControl.Resources>
     <Grid Margin="10">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
@@ -1757,11 +1906,8 @@ Views/SettingsView.xaml
                 <GroupBox Header="Temporary Files" Margin="0,0,0,10">
                     <StackPanel Margin="5">
                         <Label Content="Cleanup Policy:"/>
-                        <ComboBox SelectedItem="{Binding Settings.ClearTempPolicy}">
-                            <models:TempFileClearPolicy>AfterTask</models:TempFileClearPolicy>
-                            <models:TempFileClearPolicy>OnExit</models:TempFileClearPolicy>
-                            <models:TempFileClearPolicy>Keep</models:TempFileClearPolicy>
-                        </ComboBox>
+                        <ComboBox ItemsSource="{Binding Source={StaticResource TempFileClearPolicyEnum}}" 
+                                SelectedItem="{Binding Settings.ClearTempPolicy}"/>
                     </StackPanel>
                 </GroupBox>
 
