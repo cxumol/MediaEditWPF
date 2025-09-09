@@ -1,0 +1,42 @@
+<UserControl x:Class="MediaEditWPF.Views.LoudnessNormView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewmodels="clr-namespace:MediaEditWPF.ViewModels"
+             mc:Ignorable="d" 
+             d:DataContext="{d:DesignInstance Type=viewmodels:LoudnessNormViewModel}"
+             d:DesignHeight="450" d:DesignWidth="300">
+    <StackPanel Margin="10">
+        <TextBlock Text="Set EBU R128 Loudness Normalization Targets" FontWeight="Bold" Margin="0,0,0,10"/>
+        
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            
+            <Label Grid.Row="0" Grid.Column="0" Content="Integrated (I):"/>
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding TargetI, UpdateSourceTrigger=PropertyChanged}" Margin="5"/>
+            <Label Grid.Row="0" Grid.Column="2" Content="LUFS"/>
+
+            <Label Grid.Row="1" Grid.Column="0" Content="Range (LRA):"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TargetLra, UpdateSourceTrigger=PropertyChanged}" Margin="5"/>
+            <Label Grid.Row="1" Grid.Column="2" Content="LU"/>
+
+            <Label Grid.Row="2" Grid.Column="0" Content="True Peak (TP):"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TargetTp, UpdateSourceTrigger=PropertyChanged}" Margin="5"/>
+            <Label Grid.Row="2" Grid.Column="2" Content="dBTP"/>
+        </Grid>
+
+        <TextBlock Text="Note: This process will re-encode the audio stream. The video stream will be copied without re-encoding." 
+                   TextWrapping="Wrap" FontStyle="Italic" Opacity="0.7" Margin="0,20,0,0"/>
+
+    </StackPanel>
+</UserControl>

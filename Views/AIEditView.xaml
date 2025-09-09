@@ -1,0 +1,44 @@
+<UserControl x:Class="MediaEditWPF.Views.AIEditView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewmodels="clr-namespace:MediaEditWPF.ViewModels"
+             mc:Ignorable="d" 
+             d:DataContext="{d:DesignInstance Type=viewmodels:AIEditViewModel}"
+             d:DesignHeight="450" d:DesignWidth="400">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,10">
+            Enter your editing request in plain English. Use placeholders like <Bold>INPUT_FILE</Bold> and <Bold>OUTPUT_FILE</Bold> if needed. They will be replaced with the actual file paths.
+        </TextBlock>
+
+        <TextBox Grid.Row="1" Text="{Binding UserPrompt, UpdateSourceTrigger=PropertyChanged}" 
+                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="100"/>
+        
+        <Button Grid.Row="2" Content="Generate Command" Margin="0,10" Padding="5" HorizontalAlignment="Right"
+                Command="{Binding GenerateCommandAsyncCommand}"
+                CommandParameter="{Binding DataContext.Settings, RelativeSource={RelativeSource AncestorType=Window}}">
+            <Button.Style>
+                <Style TargetType="Button">
+                    <Setter Property="IsEnabled" Value="True"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsGenerating}" Value="True">
+                            <Setter Property="IsEnabled" Value="False"/>
+                            <Setter Property="Content" Value="Generating..."/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+        </Button>
+        
+        <TextBox Grid.Row="3" IsReadOnly="True" Text="{Binding GeneratedCommand}" FontFamily="Consolas"
+                 MinHeight="50" Background="#F0F0F0" VerticalScrollBarVisibility="Auto"/>
+    </Grid>
+</UserControl>

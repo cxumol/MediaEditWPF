@@ -1,0 +1,71 @@
+<UserControl x:Class="MediaEditWPF.Views.SilenceCutView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewmodels="clr-namespace:MediaEditWPF.ViewModels"
+             xmlns:converters="clr-namespace:MediaEditWPF.Converters"
+             mc:Ignorable="d" 
+             d:DataContext="{d:DesignInstance Type=viewmodels:SilenceCutViewModel}"
+             d:DesignHeight="450" d:DesignWidth="400">
+    <UserControl.Resources>
+        <converters:MultiBindingConverter x:Key="MultiBindingConverter"/>
+    </UserControl.Resources>
+    <StackPanel Margin="10">
+        <GroupBox Header="Silence Detection Parameters" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                
+                <Label Grid.Row="0" Grid.Column="0" Content="Noise Level (dB):" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding NoiseToleranceDb}" Margin="5"/>
+
+                <Label Grid.Row="1" Grid.Column="0" Content="Min Duration (s):" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MinSilenceDurationSecs}" Margin="5"/>
+            </Grid>
+        </GroupBox>
+        
+        <Button Content="Detect Silent Segments" Command="{Binding DetectSilenceAsyncCommand}" Margin="0,0,0,10">
+            <Button.CommandParameter>
+                <MultiBinding Converter="{x:Static converters:MultiBindingConverter.Instance}">
+                    <Binding Path="DataContext.MediaFiles[0]" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                    <Binding Path="DataContext.Settings" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                    <Binding Path="DataContext.ProcessExecutionService" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                </MultiBinding>
+            </Button.CommandParameter>
+            <Button.Style>
+                <Style TargetType="Button">
+                    <Setter Property="Content" Value="Detect Silent Segments"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsDetecting}" Value="True">
+                            <Setter Property="IsEnabled" Value="False"/>
+                            <Setter Property="Content" Value="Detecting..."/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+        </Button>
+        
+        <Separator/>
+
+        <CheckBox Content="Exclude detected segments (cut silence)" IsChecked="{Binding IsExcludeMode}" Margin="0,10,0,5"/>
+        <CheckBox Content="Merge clips after cut" IsChecked="{Binding MergeClipsAfterCut}"/>
+
+        <TextBlock Text="Detected Segments:" Margin="0,10,0,5"/>
+        <ListView ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegment}" MaxHeight="200">
+            <!-- Reuse ListView from LosslessCutView if desired -->
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Start Time" DisplayMemberBinding="{Binding StartTime, StringFormat='hh\\:mm\\:ss\\.fff'}"/>
+                    <GridViewColumn Header="End Time" DisplayMemberBinding="{Binding EndTime, StringFormat='hh\\:mm\\:ss\\.fff'}"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+    </StackPanel>
+</UserControl>

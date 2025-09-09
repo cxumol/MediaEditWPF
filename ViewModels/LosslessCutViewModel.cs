@@ -223,9 +223,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
                 }
                 lastEndTime = excludeSegment.EndTime;
             }
-            TimeSpan _verybig = TimeSpan.FromHours(99), mediaDuration = TimeSpan.FromMilliseconds(Player?.Duration ?? 0);
-            TimeSpan maxTimeSpan = _verybig > mediaDuration ? _verybig : mediaDuration;
-            segmentsToProcess.Add(new CutSegment { StartTime = lastEndTime, EndTime = maxTimeSpan });
+            segmentsToProcess.Add(new CutSegment { StartTime = lastEndTime, EndTime = TimeSpan.MaxValue });
         }
         else
         {
@@ -298,7 +296,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
     {
         var ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
         var startTimeFormatted = startTime.ToString(@"hh\:mm\:ss\.fff");
-        var toArgument = $"-to {endTime:hh\\:mm\\:ss\\.fff}";
+        var toArgument = (endTime == TimeSpan.MaxValue) ? "" : $"-to {endTime:hh\\:mm\\:ss\\.fff}";
         // no need h264_mp4toannexb on current ffmpeg versions for h264
         var codecOptions = "-codec copy";
         

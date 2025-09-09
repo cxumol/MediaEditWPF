@@ -1,0 +1,9 @@
+using System.Windows.Controls;
+namespace MediaEditWPF.Views;
+public partial class SilenceCutView : UserControl
+{
+    public SilenceCutView()
+    {
+        InitializeComponent();
+    }
+}

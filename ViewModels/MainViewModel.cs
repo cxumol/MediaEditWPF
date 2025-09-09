@@ -17,6 +17,9 @@ public partial class MainViewModel : ViewModelBase
     private string _mainWindowTitle = "MediaEditWPF";
 
     // --- Services and Settings ---
+    public ApplicationSettings Settings => _settings; // Expose settings for binding in AI/SilenceCut views
+    public ProcessExecutionService ProcessExecutionService => _processExecutionService; // Expose for SilenceCut view
+    private readonly AIService _aiService;
     private readonly SettingsService _settingsService;
     private readonly ProcessExecutionService _processExecutionService;
     private readonly FfprobeService _ffprobeService;
@@ -39,6 +42,10 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
     private readonly LosslessCutViewModel _losslessCutViewModel;
     private readonly ConcatViewModel _concatViewModel;
+    private readonly AIEditViewModel _aiEditViewModel;
+    private readonly LoudnessNormViewModel _loudnessNormViewModel;
+    private readonly RemuxDemuxViewModel _remuxDemuxViewModel;
+    private readonly SilenceCutViewModel _silenceCutViewModel;
     private readonly SettingsViewModel _settingsViewModel;
 
     [ObservableProperty]
@@ -78,15 +85,24 @@ public partial class MainViewModel : ViewModelBase
         _settings = _settingsService.Load();
         _processExecutionService = new ProcessExecutionService();
         _ffprobeService = new FfprobeService();
+        _aiService = new AIService();
 
         PlayerViewModel = new PlayerViewModel();
 
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         _concatViewModel = new ConcatViewModel();
+        _silenceCutViewModel = new SilenceCutViewModel();
+        _loudnessNormViewModel = new LoudnessNormViewModel();
+        _remuxDemuxViewModel = new RemuxDemuxViewModel();
+        _aiEditViewModel = new AIEditViewModel(_aiService);
         _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
 
         Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel));
+        Scenarios.Add(new ScenarioInfo("Silence Cut", _silenceCutViewModel));
+        Scenarios.Add(new ScenarioInfo("Loudness Norm", _loudnessNormViewModel));
+        Scenarios.Add(new ScenarioInfo("Remux/Demux", _remuxDemuxViewModel));
         Scenarios.Add(new ScenarioInfo("Concat", _concatViewModel));
+        Scenarios.Add(new ScenarioInfo("AI Edit", _aiEditViewModel));
         Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel));
 
         PlayerViewModel.PropertyChanged += (sender, args) =>
@@ -264,7 +280,10 @@ public partial class MainViewModel : ViewModelBase
         foreach (var file in filePaths)
         {
             var mediaFile = new MediaFile { FilePath = file };
-            mediaFile.Metadata = await _ffprobeService.GetMetadataAsync(_settings.FfprobePath, file);
+            // mediaFile.Metadata = await _ffprobeService.GetMetadataAsync(_settings.FfprobePath, file);
+            var (metadata, streams) = await _ffprobeService.GetMediaDetailsAsync(_settings.FfprobePath, file);
+            mediaFile.Metadata = metadata;
+            if (MediaFiles.Count == 0) _remuxDemuxViewModel.UpdateMediaStreams(streams);
             MediaFiles.Add(mediaFile);
         }
         CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1;
@@ -305,6 +324,7 @@ public partial class MainViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(IsPlayerVisible));
         OnPropertyChanged(nameof(IsMediaReorderListVisible));
+        OnPropertyChanged(nameof(ActiveSegments));
 
         // Unsubscribe from the old ViewModel
         if (oldValue is IScenarioViewModel oldVm)
@@ -313,6 +333,7 @@ public partial class MainViewModel : ViewModelBase
             oldVm.PauseRequested -= PlayerViewModel.Pause;
         }
         if (oldValue is LosslessCutViewModel oldLosslessVm) oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;
+        if (oldValue is SilenceCutViewModel oldSCVm) oldSCVm.SeekRequested -= PlayerViewModel.Seek;
 
         // Subscribe to the new ViewModel
         if (newValue is IScenarioViewModel newVm)
@@ -321,6 +342,7 @@ public partial class MainViewModel : ViewModelBase
             newVm.PauseRequested += PlayerViewModel.Pause;
         }
         if (newValue is LosslessCutViewModel newLosslessVm) newLosslessVm.SeekRequested += PlayerViewModel.Seek;
+        if (newValue is SilenceCutViewModel newSCVm) newSCVm.SeekRequested += PlayerViewModel.Seek;
 
         UpdateGeneratedCommands();
     }

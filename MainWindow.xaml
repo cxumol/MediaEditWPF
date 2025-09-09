@@ -21,6 +21,18 @@
         <DataTemplate DataType="{x:Type viewmodels:ConcatViewModel}">
             <views:ConcatView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type viewmodels:AIEditViewModel}">
+            <views:AIEditView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type viewmodels:LoudnessNormViewModel}">
+            <views:LoudnessNormView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type viewmodels:RemuxDemuxViewModel}">
+            <views:RemuxDemuxView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type viewmodels:SilenceCutViewModel}">
+            <views:SilenceCutView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type viewmodels:SettingsViewModel}">
             <views:SettingsView/>
         </DataTemplate>

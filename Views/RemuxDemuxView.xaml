@@ -1,0 +1,43 @@
+<UserControl x:Class="MediaEditWPF.Views.RemuxDemuxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewmodels="clr-namespace:MediaEditWPF.ViewModels"
+             mc:Ignorable="d" 
+             d:DataContext="{d:DesignInstance Type=viewmodels:RemuxDemuxViewModel}"
+             d:DesignHeight="450" d:DesignWidth="400">
+    <Grid Margin="10">
+        <TabControl SelectedIndex="{Binding SelectedTabIndex}">
+            <TabItem Header="Remux">
+                <StackPanel Margin="10">
+                    <TextBlock Text="Select new container format:" Margin="0,0,0,5"/>
+                    <ComboBox SelectedItem="{Binding RemuxContainer}">
+                        <System:String xmlns:System="clr-namespace:System;assembly=mscorlib">.mkv</System:String>
+                        <System:String xmlns:System="clr-namespace:System;assembly=mscorlib">.mp4</System:String>
+                        <System:String xmlns:System="clr-namespace:System;assembly=mscorlib">.mov</System:String>
+                        <System:String xmlns:System="clr-namespace:System;assembly=mscorlib">.ts</System:String>
+                    </ComboBox>
+                    <TextBlock Text="Remuxing changes the container format without re-encoding the video or audio streams. It is very fast."
+                               TextWrapping="Wrap" FontStyle="Italic" Opacity="0.7" Margin="0,20,0,0"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Demux">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Select streams to extract into individual files:" Margin="0,0,0,5"/>
+                    <ListView Grid.Row="1" ItemsSource="{Binding MediaStreams}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected}"/>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

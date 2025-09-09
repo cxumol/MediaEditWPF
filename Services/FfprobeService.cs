@@ -2,26 +2,31 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Collections.ObjectModel; 
 using MediaEditWPF.Models;
+
 
 namespace MediaEditWPF.Services;
 
 public class FfprobeService
 {
-    public async Task<MediaMetadata?> GetMetadataAsync(string ffprobePath, string filePath)
+        public async Task<Tuple<MediaMetadata?, ObservableCollection<StreamInfo>>> GetMediaDetailsAsync(string ffprobePath, string filePath)
     {
-        if (string.IsNullOrWhiteSpace(ffprobePath))
+        var metadata = new MediaMetadata();
+        var streams = new ObservableCollection<StreamInfo>();
+
+        if (string.IsNullOrWhiteSpace(ffprobePath) || !File.Exists(ffprobePath))
         {
             Debug.WriteLine("ffprobe path is not configured or the file does not exist.");
-            return null;
+            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
         }
 
         if (!File.Exists(filePath))
         {
             Debug.WriteLine($"Media file not found: {filePath}");
-            return null;
+            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
         }
-
+        
         var arguments = $"-v quiet -print_format json -show_format -show_streams \"{filePath}\"";
         
         var processStartInfo = new ProcessStartInfo
@@ -31,9 +36,9 @@ public class FfprobeService
             RedirectStandardOutput = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8 // Ensure correct encoding for JSON
+            StandardOutputEncoding = System.Text.Encoding.UTF8
         };
-
+        
         using var process = new Process { StartInfo = processStartInfo };
         
         try
@@ -45,66 +50,86 @@ public class FfprobeService
             if (process.ExitCode != 0)
             {
                 Debug.WriteLine($"ffprobe failed for '{filePath}' with exit code {process.ExitCode}.");
-                return null;
+                return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
             }
             
-            return ParseFfprobeJson(jsonOutput);
+            ParseFfprobeJson(jsonOutput, metadata, streams);
+            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(metadata, streams);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Exception while running ffprobe for '{filePath}': {ex.Message}");
-            return null;
+            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
         }
     }
+    public async Task<MediaMetadata?> GetMetadataAsync(string ffprobePath, string filePath)
+    {
+        var (metadata, _) = await GetMediaDetailsAsync(ffprobePath, filePath);
+        return metadata;
+    }
 
-    private MediaMetadata? ParseFfprobeJson(string json)
+    private void ParseFfprobeJson(string json, MediaMetadata metadata, ObservableCollection<StreamInfo> streams)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             
-            var metadata = new MediaMetadata();
-            
-            // Get format info
-            if (root.TryGetProperty("format", out var formatElement))
+            if (root.TryGetProperty("format", out var formatElement) &&
+                formatElement.TryGetProperty("format_name", out var formatName))
             {
-                if (formatElement.TryGetProperty("format_name", out var formatName))
-                {
-                    metadata.FormatName = formatName.GetString();
-                }
+                metadata.FormatName = formatName.GetString();
             }
             
-            // Find video and audio streams
             if (root.TryGetProperty("streams", out var streamsElement))
             {
+                bool firstVideo = true, firstAudio = true;
                 foreach (var stream in streamsElement.EnumerateArray())
                 {
-                    if (stream.TryGetProperty("codec_type", out var codecType))
+                    var streamInfo = new StreamInfo();
+                    if (stream.TryGetProperty("index", out var index)) streamInfo.Index = index.GetInt32();
+                    if (stream.TryGetProperty("codec_type", out var codecType)) streamInfo.CodecType = codecType.GetString();
+                    if (stream.TryGetProperty("codec_name", out var codecName)) streamInfo.CodecName = codecName.GetString();
+                    if (stream.TryGetProperty("tags", out var tags) && tags.TryGetProperty("language", out var lang))
+                        streamInfo.Language = lang.GetString();
+
+                    if (streamInfo.CodecType == "video")
                     {
-                        var type = codecType.GetString();
-                        if (type == "video" && metadata.VideoCodec == null) // Take first video stream
+                        var w = stream.TryGetProperty("width", out var width) ? width.GetInt32() : 0;
+                        var h = stream.TryGetProperty("height", out var height) ? height.GetInt32() : 0;
+                        var fr = stream.TryGetProperty("r_frame_rate", out var frameRate) ? frameRate.GetString() : "N/A";
+                        streamInfo.Details = $"{w}x{h}, {fr}";
+                        
+                        if (firstVideo)
                         {
-                            if (stream.TryGetProperty("codec_name", out var codecName)) metadata.VideoCodec = codecName.GetString();
-                            if (stream.TryGetProperty("width", out var width)) metadata.Width = width.GetInt32();
-                            if (stream.TryGetProperty("height", out var height)) metadata.Height = height.GetInt32();
-                            if (stream.TryGetProperty("r_frame_rate", out var frameRate)) metadata.FrameRate = frameRate.GetString();
-                        }
-                        else if (type == "audio" && metadata.AudioCodec == null) // Take first audio stream
-                        {
-                            if (stream.TryGetProperty("codec_name", out var codecName)) metadata.AudioCodec = codecName.GetString();
-                            if (stream.TryGetProperty("channels", out var channels)) metadata.AudioChannels = channels.GetInt32();
-                            if (stream.TryGetProperty("sample_rate", out var sampleRate)) metadata.SampleRate = sampleRate.GetString();
+                            metadata.VideoCodec = streamInfo.CodecName;
+                            metadata.Width = w;
+                            metadata.Height = h;
+                            metadata.FrameRate = fr;
+                            firstVideo = false;
                         }
                     }
+                    else if (streamInfo.CodecType == "audio")
+                    {
+                        var ch = stream.TryGetProperty("channels", out var channels) ? channels.GetInt32() : 0;
+                        var sr = stream.TryGetProperty("sample_rate", out var sampleRate) ? sampleRate.GetString() : "N/A";
+                        streamInfo.Details = $"{ch} channels, {sr} Hz";
+
+                        if (firstAudio)
+                        {
+                            metadata.AudioCodec = streamInfo.CodecName;
+                            metadata.AudioChannels = ch;
+                            metadata.SampleRate = sr;
+                            firstAudio = false;
+                        }
+                    }
+                    streams.Add(streamInfo);
                 }
             }
-            return metadata;
         }
         catch (JsonException ex)
         {
             Debug.WriteLine($"Failed to parse ffprobe JSON: {ex.Message}");
-            return null;
         }
     }
 }
