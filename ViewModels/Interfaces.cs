@@ -13,3 +13,12 @@ public interface ISegmentProvider
 {
     ObservableCollection<CutSegment> Segments { get; }
 }
+
+public interface ITimelineInteractive
+{
+    void StartSegmentDrag(object segment, string? handleType);
+    void UpdateSegmentDrag(TimeSpan newTime);
+    void EndSegmentDrag();
+    void AddSegmentAt(TimeSpan time);
+    bool IsDraggingSegment { get; }
+}

@@ -73,9 +73,9 @@ public partial class MainWindow : Window
         }
         else if (e.ClickCount == 2)
         {
-            if (vm.CurrentScenarioViewModel is LosslessCutViewModel losslessCutVm)
+            if (vm.CurrentScenarioViewModel is ITimelineInteractive timelineVm)
             {
-                losslessCutVm.AddSegmentAt(clickedTime);
+                timelineVm.AddSegmentAt(clickedTime);
             }
         }
     }
@@ -84,9 +84,9 @@ public partial class MainWindow : Window
     {
         if (sender is FrameworkElement handle &&
             handle.DataContext is CutSegment segment &&
-            DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm })
+            DataContext is MainViewModel { CurrentScenarioViewModel: ITimelineInteractive timelineVm })
         {
-            lcvm.StartSegmentDrag(segment, handle.Tag as string); // Notify VM
+            timelineVm.StartSegmentDrag(segment, handle.Tag as string); // Notify VM
             handle.CaptureMouse();
             e.Handled = true; // Prevent TimelineGrid's click event
         }
@@ -96,21 +96,21 @@ public partial class MainWindow : Window
     {
         base.OnMouseMove(e);
         if (e.LeftButton == MouseButtonState.Pressed &&
-            DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm } &&
-            lcvm.IsDraggingSegment)
+            DataContext is MainViewModel { CurrentScenarioViewModel: ITimelineInteractive timelineVm } &&
+            timelineVm.IsDraggingSegment)
         {
             var newTime = GetTimeFromPosition(e.GetPosition(TimelineGrid), TimelineGrid);
-            lcvm.UpdateSegmentDrag(newTime); // Notify VM of position change
+            timelineVm.UpdateSegmentDrag(newTime); // Notify VM of position change
         }
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (DataContext is MainViewModel { CurrentScenarioViewModel: LosslessCutViewModel lcvm } &&
-            lcvm.IsDraggingSegment)
+        if (DataContext is MainViewModel { CurrentScenarioViewModel: ITimelineInteractive timelineVm } &&
+            timelineVm.IsDraggingSegment)
         {
-            lcvm.EndSegmentDrag(); // Notify VM
+            timelineVm.EndSegmentDrag(); // Notify VM
             Mouse.Capture(null); // Release mouse capture from the window
         }
     }

@@ -14,7 +14,7 @@ public enum ConcatMethod
     Demuxer   // -f concat -safe 0 -i _.txt -c copy
 }
 
-public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, ISegmentProvider
+public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, ISegmentProvider, ITimelineInteractive
 {
     public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
@@ -143,6 +143,10 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
         _draggedHandleType = handleType;
         SelectedSegment = segment;
     }
+    void ITimelineInteractive.StartSegmentDrag(object segment, string? handleType)
+    {
+        if (segment is CutSegment cutSegment) StartSegmentDrag(cutSegment, handleType);
+    }
 
     public void UpdateSegmentDrag(TimeSpan newTime)
     {
@@ -223,8 +227,9 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
                 }
                 lastEndTime = excludeSegment.EndTime;
             }
-            // Use a large timespan as a proxy for "the end"
-            segmentsToProcess.Add(new CutSegment { StartTime = lastEndTime, EndTime = TimeSpan.FromHours(99) });
+            TimeSpan _verybig = TimeSpan.FromHours(99), mediaDuration = TimeSpan.FromMilliseconds(Player?.Duration ?? 0);
+            TimeSpan maxTimeSpan = _verybig > mediaDuration ? _verybig : mediaDuration;
+            segmentsToProcess.Add(new CutSegment { StartTime = lastEndTime, EndTime = maxTimeSpan });
         }
         else
         {
