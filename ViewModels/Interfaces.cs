@@ -3,6 +3,11 @@ using MediaEditWPF.Models;
 
 namespace MediaEditWPF.ViewModels;
 
+public enum ConcatMethod
+{
+    Protocol, // concat:temp1.ts|temp2.ts
+    Demuxer   // -f concat -safe 0 -i _.txt -c copy
+}
 public interface IScenarioViewModel
 {
     event Action? ParametersChanged;

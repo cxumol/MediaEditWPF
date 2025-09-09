@@ -18,12 +18,18 @@
         <DataTemplate DataType="{x:Type viewmodels:LosslessCutViewModel}">
             <views:LosslessCutView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type viewmodels:ConcatViewModel}">
+            <views:ConcatView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type viewmodels:SettingsViewModel}">
             <views:SettingsView/>
         </DataTemplate>
         <converters:TimeSpanToPositionConverter x:Key="TimeSpanToPositionConverter"/>
         <converters:SegmentDurationToWidthConverter x:Key="SegmentDurationToWidthConverter"/>
         <converters:MultiBindingDebugConverter x:Key="MultiBindingDebugConverter"/>
+        <converters:FullPathToFileNameConverter x:Key="FullPathToFileNameConverter"/>
+        <converters:IndexToNumberConverter x:Key="IndexToNumberConverter"/>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <utils:BindingProxy x:Key="DataContextProxy" Data="{Binding DataContext, ElementName=MyMainWindow}"/>
         <Style x:Key="ScenarioToggleButtonStyle" TargetType="RadioButton">
             <Setter Property="Margin" Value="5"/>
@@ -55,6 +61,11 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="DraggableListViewItemStyle" TargetType="ListViewItem">
+            <Setter Property="AllowDrop" Value="True"/>
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListViewItem_PreviewMouseLeftButtonDown"/>
+            <EventSetter Event="Drop" Handler="ListViewItem_Drop"/>
         </Style>
     </Window.Resources>
 
@@ -151,7 +162,8 @@
             </Grid.ColumnDefinitions>
 
             <!-- mid:preview -->
-            <Grid Grid.Column="0" Background="Black" AllowDrop="True" Drop="Grid_Drop">
+            <Grid Grid.Column="0" Background="#333" AllowDrop="True" Drop="Grid_Drop">
+                <Grid Background="Black" Visibility="{Binding IsPlayerVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/> <!-- VideoView -->
                     <RowDefinition Height="Auto"/> <!-- Controls -->
@@ -270,6 +282,19 @@
                     </StackPanel>
                 </StackPanel>
             </Grid>
+            <Grid Visibility="{Binding IsMediaReorderListVisible, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="5">
+        <ListView ItemsSource="{Binding MediaFiles}" ItemContainerStyle="{StaticResource DraggableListViewItemStyle}">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Order" DisplayMemberBinding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ListViewItem}, Converter={StaticResource IndexToNumberConverter}}"/>
+                            <GridViewColumn Header="File Name" DisplayMemberBinding="{Binding FilePath, Converter={StaticResource FullPathToFileNameConverter}}"/>
+                            <GridViewColumn Header="Resolution" DisplayMemberBinding="{Binding Metadata.Resolution, FallbackValue='N/A'}"/>
+                            <GridViewColumn Header="Frame Rate" DisplayMemberBinding="{Binding Metadata.FrameRate, FallbackValue='N/A'}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+        </Grid>
 
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
 

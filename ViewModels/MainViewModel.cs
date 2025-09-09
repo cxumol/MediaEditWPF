@@ -19,6 +19,7 @@ public partial class MainViewModel : ViewModelBase
     // --- Services and Settings ---
     private readonly SettingsService _settingsService;
     private readonly ProcessExecutionService _processExecutionService;
+    private readonly FfprobeService _ffprobeService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
     public partial class ScenarioInfo : ObservableObject
@@ -39,6 +40,7 @@ public partial class MainViewModel : ViewModelBase
     }
     public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
     private readonly LosslessCutViewModel _losslessCutViewModel;
+    private readonly ConcatViewModel _concatViewModel;
     private readonly SettingsViewModel _settingsViewModel;
 
     [ObservableProperty]
@@ -77,13 +79,16 @@ public partial class MainViewModel : ViewModelBase
         _settingsService = new SettingsService();
         _settings = _settingsService.Load();
         _processExecutionService = new ProcessExecutionService();
+        _ffprobeService = new FfprobeService();
 
         PlayerViewModel = new PlayerViewModel();
 
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
+        _concatViewModel = new ConcatViewModel();
         _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
 
         Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel, ShowLosslessCutViewCommand));
+        Scenarios.Add(new ScenarioInfo("Concat", _concatViewModel, ShowConcatViewCommand));
         Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel, ShowSettingsViewCommand));
 
         PlayerViewModel.PropertyChanged += (sender, args) =>
@@ -101,9 +106,9 @@ public partial class MainViewModel : ViewModelBase
         ReviewMessages.Add("Application ready. Please drag and drop media files.");
     }
 
-    private void UpdateGeneratedCommands()
+    public void UpdateGeneratedCommands()
     {
-        // ReviewMessages += $"\nDEBUG: {CurrentScenarioViewModel}";
+        ReviewMessages.Clear();
         if (CurrentScenarioViewModel is IScenarioViewModel scenario)
         {
             GeneratedCommands = scenario.GenerateCommands(MediaFiles, _settings);
@@ -111,6 +116,62 @@ public partial class MainViewModel : ViewModelBase
         else
         { // For scenarios like Settings that don't generate commands
             GeneratedCommands = "This view does not generate commands.";
+        }
+        CheckMediaCompatibility();
+    }
+
+    private void CheckMediaCompatibility()
+    {
+        if (!MediaFiles.Any())
+        {
+            ReviewMessages.Add("Application ready. Please drag and drop media files.");
+            return;
+        }
+
+        if (CurrentScenarioViewModel is ConcatViewModel)
+        {
+            if (MediaFiles.Count < 2)
+            {
+                ReviewMessages.Add("INFO: Add at least one more file to concatenate.");
+            }
+            else
+            {
+                var firstFileMeta = MediaFiles.First().Metadata;
+                if (firstFileMeta == null)
+                {
+                    ReviewMessages.Add("WARNING: Could not read metadata for the first file. Compatibility check skipped.");
+                    return;
+                }
+                
+                var warnings = new List<string>();
+                for (int i = 1; i < MediaFiles.Count; i++)
+                {
+                    var currentMeta = MediaFiles[i].Metadata;
+                    if (currentMeta == null)
+                    {
+                        warnings.Add($"Could not read metadata for {Path.GetFileName(MediaFiles[i].FilePath)}.");
+                        continue;
+                    }
+
+                    if (currentMeta.Resolution != firstFileMeta.Resolution)
+                        warnings.Add($"Resolution mismatch: '{Path.GetFileName(MediaFiles[i].FilePath)}' ({currentMeta.Resolution}) differs from first file ({firstFileMeta.Resolution}).");
+                    if (currentMeta.FrameRate != firstFileMeta.FrameRate)
+                        warnings.Add($"Frame rate mismatch: '{Path.GetFileName(MediaFiles[i].FilePath)}' ({currentMeta.FrameRate}) differs from first file ({firstFileMeta.FrameRate}).");
+                    if (currentMeta.AudioChannels != firstFileMeta.AudioChannels)
+                        warnings.Add($"Audio channels mismatch: '{Path.GetFileName(MediaFiles[i].FilePath)}' ({currentMeta.AudioChannels}) differs from first file ({firstFileMeta.AudioChannels}).");
+                }
+                
+                if (warnings.Any())
+                {
+                    ReviewMessages.Add("WARNING: Potential issues found for concatenation. Results may be unexpected.");
+                    foreach (var warning in warnings) ReviewMessages.Add($"- {warning}");
+                    ReviewMessages.Add("Consider using the 'Concat Protocol (.ts)' method as it is more robust against these differences.");
+                }
+                else
+                {
+                    ReviewMessages.Add("SUCCESS: All media files appear to be compatible for concatenation.");
+                }
+            }
         }
     }
 
@@ -204,7 +265,9 @@ public partial class MainViewModel : ViewModelBase
         MediaFiles.Clear();
         foreach (var file in filePaths)
         {
-            MediaFiles.Add(new MediaFile { FilePath = file });
+            var mediaFile = new MediaFile { FilePath = file };
+            mediaFile.Metadata = await _ffprobeService.GetMetadataAsync(_settings.FfprobePath, file);
+            MediaFiles.Add(mediaFile);
         }
         CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1;
         // UI updates
@@ -236,9 +299,14 @@ public partial class MainViewModel : ViewModelBase
 
     // --- Scenario Switching ---
 
+    public bool IsPlayerVisible => CurrentScenarioViewModel is not ConcatViewModel;
+    public bool IsMediaReorderListVisible => CurrentScenarioViewModel is ConcatViewModel;
     partial void OnCurrentScenarioViewModelChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
     {
         foreach (var scenario in Scenarios) scenario.IsActive = (scenario.ViewModelInstance == newValue);
+
+        OnPropertyChanged(nameof(IsPlayerVisible));
+        OnPropertyChanged(nameof(IsMediaReorderListVisible));
 
         // Unsubscribe from the old ViewModel
         if (oldValue is IScenarioViewModel oldVm)
@@ -263,6 +331,12 @@ public partial class MainViewModel : ViewModelBase
     private void ShowLosslessCutView()
     {
         CurrentScenarioViewModel = _losslessCutViewModel;
+    }
+
+    [RelayCommand]
+    private void ShowConcatView()
+    {
+        CurrentScenarioViewModel = _concatViewModel;
     }
 
     [RelayCommand]

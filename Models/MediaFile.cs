@@ -10,5 +10,6 @@ public partial class MediaFile : ObservableObject
     [ObservableProperty]
     private TimeSpan _duration;
     
-    // Add other metadata like resolution, frame rate later
+    [ObservableProperty]
+    private MediaMetadata? _metadata;
 }

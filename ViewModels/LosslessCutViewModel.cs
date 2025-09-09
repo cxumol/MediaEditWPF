@@ -8,12 +8,6 @@ using System.IO;
 
 namespace MediaEditWPF.ViewModels;
 
-public enum ConcatMethod
-{
-    Protocol, // concat:temp1.ts|temp2.ts
-    Demuxer   // -f concat -safe 0 -i _.txt -c copy
-}
-
 public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, ISegmentProvider, ITimelineInteractive
 {
     public PlayerViewModel? Player { get; set; }
@@ -293,10 +287,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
 
             if (settings.ClearTempPolicy == TempFileClearPolicy.AfterTask)
             {
-                foreach (var tempFile in tempFilePaths)
-                {
-                    sb.AppendLine($"cmd /c del \"{Path.GetFullPath(tempFile)}\"");
-                }
+                foreach (var tempFile in tempFilePaths) sb.AppendLine($"cmd /c del \"{Path.GetFullPath(tempFile)}\"");
             }
         }
 
