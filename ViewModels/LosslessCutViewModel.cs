@@ -18,6 +18,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
 {
     public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
+    public event Action? PauseRequested;
     public event Action<TimeSpan>? SeekRequested;
 
     private long _currentMediaDuration = 0;
@@ -115,6 +116,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
 
     public void AddSegmentAt(TimeSpan time)
     {
+        PauseRequested?.Invoke();
         var myCutSegment = new CutSegment { StartTime = time, EndTime = time + DefaultSegmentDuration };
         Segments.Add(myCutSegment);
         SortSegments();

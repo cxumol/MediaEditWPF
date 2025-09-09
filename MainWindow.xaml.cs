@@ -34,10 +34,7 @@ public partial class MainWindow : Window
 
     private void MainSlider_DragStarted(object sender, DragStartedEventArgs e)
     {
-        if (DataContext is MainViewModel vm)
-        {
-            vm.PlayerViewModel.IsUserDraggingSlider = true;
-        }
+        if (DataContext is MainViewModel vm) vm.PlayerViewModel.IsUserDraggingSlider = true;
     }
 
     private void MainSlider_DragCompleted(object sender, DragCompletedEventArgs e)
@@ -51,10 +48,7 @@ public partial class MainWindow : Window
 
     private TimeSpan GetTimeFromPosition(Point position, FrameworkElement container)
     {
-        if (DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0)
-        {
-            return TimeSpan.Zero;
-        }
+        if (DataContext is not MainViewModel vm || vm.PlayerViewModel.Duration == 0) return TimeSpan.Zero;
 
         double progressRatio = Math.Clamp(position.X / container.ActualWidth, 0.0, 1.0);
         long targetMilliseconds = (long)(vm.PlayerViewModel.Duration * progressRatio);
@@ -73,10 +67,7 @@ public partial class MainWindow : Window
         }
         else if (e.ClickCount == 2)
         {
-            if (vm.CurrentScenarioViewModel is ITimelineInteractive timelineVm)
-            {
-                timelineVm.AddSegmentAt(clickedTime);
-            }
+            if (vm.CurrentScenarioViewModel is ITimelineInteractive timelineVm) timelineVm.AddSegmentAt(clickedTime);
         }
     }
 

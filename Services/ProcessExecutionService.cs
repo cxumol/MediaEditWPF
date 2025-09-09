@@ -5,67 +5,25 @@ namespace MediaEditWPF.Services;
 
 public class ProcessExecutionService
 {
-    public async Task ExecuteAsync(FfmpegTask task)
+    public async Task ExecuteAsync(FfmpegTask task, string executable, string arguments)
     {
         task.Status = FfmpegTask.TaskStatus.Running;
-        task.LogOutput = $"Executing: {task.Command}\n\n";
-
-        string executable, arguments;
-
-        var command = task.Command.Trim();
+        task.LogOutput = $"Executing: {executable} {arguments}\n\n";
 
         var processStartInfo = new ProcessStartInfo
         {
+            FileName = executable,
+            Arguments = arguments,
             RedirectStandardError = true,
-            RedirectStandardOutput = true, // Capture output from all commands
+            RedirectStandardOutput = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-
-        if (command.StartsWith("del ", StringComparison.OrdinalIgnoreCase) || 
-            command.StartsWith("rmdir ", StringComparison.OrdinalIgnoreCase) || 
-            command.StartsWith("erase ", StringComparison.OrdinalIgnoreCase))
-        {
-            processStartInfo.FileName = "cmd.exe";
-            processStartInfo.Arguments = $"/c {command}";
-        }
-        else
-        {
-            if (command.StartsWith("\""))
-            {
-                var endQuoteIndex = command.IndexOf('"', 1);
-                if (endQuoteIndex == -1)
-                {
-                    task.LogOutput += "FATAL ERROR: Malformed command with an unclosed quote.";
-                    task.Status = FfmpegTask.TaskStatus.Failed;
-                    task.ExitCode = -1;
-                    return;
-                }
-                executable = command.Substring(1, endQuoteIndex - 1);
-                arguments = command.Substring(endQuoteIndex + 1).TrimStart();
-            }
-            else
-            {
-                var firstSpaceIndex = command.IndexOf(' ');
-                if (firstSpaceIndex == -1)
-                {
-                    executable = command;
-                    arguments = string.Empty;
-                }
-                else
-                {
-                    executable = command.Substring(0, firstSpaceIndex);
-                    arguments = command.Substring(firstSpaceIndex + 1);
-                }
-            }
-            processStartInfo.FileName = executable;
-            processStartInfo.Arguments = arguments;
-        }
-
+        
         using var process = new Process { StartInfo = processStartInfo };
 
         try
-        { // Capture stdout and stderr
+        {
             process.OutputDataReceived += (sender, args) => {
                 if(args.Data != null) App.Current.Dispatcher.Invoke(() => task.LogOutput += args.Data + "\n");
             };
@@ -74,7 +32,7 @@ public class ProcessExecutionService
             };
 
             process.Start();
-            process.BeginOutputReadLine(); // Read stdout/stderr in async
+            process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
             await process.WaitForExitAsync();

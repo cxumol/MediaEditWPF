@@ -124,8 +124,7 @@ public partial class MainViewModel : ViewModelBase
     {
         var commandsToRun = GeneratedCommands.Split(
             new[] { Environment.NewLine },
-            StringSplitOptions.RemoveEmptyEntries);
-
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         ReviewMessages.Clear();
         if (!commandsToRun.Any())
         {
@@ -134,24 +133,46 @@ public partial class MainViewModel : ViewModelBase
         }
 
         ReviewMessages.Add($"Starting {commandsToRun.Length} tasks...");
+        SelectedTabIndex = 2;
 
         // Create all task objects first and add them to the list
         var newTasks = new List<FfmpegTask>();
         foreach (var command in commandsToRun)
         {
-            var task = new FfmpegTask
-            {
-                Command = command,
-                Status = FfmpegTask.TaskStatus.Waiting
-            };
+            var task = new FfmpegTask { Command = command, Status = FfmpegTask.TaskStatus.Waiting };
             Tasks.Add(task);
             newTasks.Add(task);
         }
 
-        SelectedTabIndex = 2;
+        foreach (var task in newTasks)
+        {
+            string executable, arguments;
+            var command = task.Command.Trim();
+            
+            if (command.StartsWith("\"")) // Path with spaces
+            {
+                var endQuoteIndex = command.IndexOf('"', 1);
+                if (endQuoteIndex == -1) { /* Handle error */ continue; }
+                executable = command[1..endQuoteIndex];
+                arguments = command[(endQuoteIndex + 1)..].TrimStart();
+            }
+            else // Simple path or command like cmd.exe
+            {
+                var firstSpaceIndex = command.IndexOf(' ');
+                if (firstSpaceIndex == -1)
+                {
+                    executable = command;
+                    arguments = string.Empty;
+                }
+                else
+                {
+                    executable = command[..firstSpaceIndex];
+                    arguments = command[(firstSpaceIndex + 1)..];
+                }
+            }
 
-        // Execute tasks serially
-        foreach (var task in newTasks) await _processExecutionService.ExecuteAsync(task);
+            await _processExecutionService.ExecuteAsync(task, executable, arguments);
+        }
 
         ReviewMessages.Add("All tasks completed.");
     }
@@ -220,11 +241,19 @@ public partial class MainViewModel : ViewModelBase
         foreach (var scenario in Scenarios) scenario.IsActive = (scenario.ViewModelInstance == newValue);
 
         // Unsubscribe from the old ViewModel
-        if (oldValue is IScenarioViewModel oldVm) oldVm.ParametersChanged -= UpdateGeneratedCommands;
+        if (oldValue is IScenarioViewModel oldVm)
+        {
+            oldVm.ParametersChanged -= UpdateGeneratedCommands;
+            oldVm.PauseRequested -= PlayerViewModel.Pause;
+        }
         if (oldValue is LosslessCutViewModel oldLosslessVm) oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;
 
         // Subscribe to the new ViewModel
-        if (newValue is IScenarioViewModel newVm) newVm.ParametersChanged += UpdateGeneratedCommands;
+        if (newValue is IScenarioViewModel newVm)
+        {
+            newVm.ParametersChanged += UpdateGeneratedCommands;
+            newVm.PauseRequested += PlayerViewModel.Pause;
+        }
         if (newValue is LosslessCutViewModel newLosslessVm) newLosslessVm.SeekRequested += PlayerViewModel.Seek;
 
         UpdateGeneratedCommands();

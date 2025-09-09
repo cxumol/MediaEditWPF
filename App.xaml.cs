@@ -32,10 +32,7 @@ public partial class App : Application
         var settingsService = new SettingsService();
         var settings = settingsService.Load();
 
-        if (settings.ClearTempPolicy == TempFileClearPolicy.OnExit)
-        {
-            CleanupTemporaryDirectory(settings.TempFolderPath);
-        }
+        if (settings.ClearTempPolicy == TempFileClearPolicy.OnExit) CleanupTemporaryDirectory(settings.TempFolderPath);
 
         base.OnExit(e);
     }
@@ -47,32 +44,30 @@ public partial class App : Application
             return;
         }
 
-        // Normalize paths to avoid comparison issues
         var fullTempPath = Path.GetFullPath(tempFolderPath);
         var defaultAppTempPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MediaEditWPF"));
 
+        string message = $"You have configured the application to clear temporary files on exit.\n\n" +
+                         $"This will permanently delete the following directory and all its contents:\n\n" +
+                         $"\"{fullTempPath}\"\n\n";
+        
+        // Add an extra warning if the path is non-standard.
         if (!fullTempPath.StartsWith(defaultAppTempPath, StringComparison.OrdinalIgnoreCase))
         {
-            var safetyCheckResult = MessageBox.Show(
-                $"Warning: The configured temporary directory is not in a standard location:\n\n\"{fullTempPath}n\"\n\nDeleting this directory and all its contents could lead to data loss. " +
-                "Are you absolutely sure you want to proceed with the cleanup?",
-                "Unsafe Temporary Path - Confirm Cleanup",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No); // Default to No
-            if (safetyCheckResult == MessageBoxResult.No) return;
+            message += "WARNING: This path is not the default temporary directory. Deleting its contents could lead to data loss.\n\n";
         }
+        
+        message += "Do you want to proceed with the cleanup?";
+
         var result = MessageBox.Show(
-            $"You have configured the application to clear temporary files on exit.\n\n" +
-            $"This will permanently delete the following directory and all its contents:\n\n" +
-            $"\"{fullTempPath}\"\n\n" +
-            $"Do you want to proceed?",
+            message,
             "Confirm Temporary File Cleanup",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.Yes); // Default to Yes for convenience
-        if (result == MessageBoxResult.No) return;
+            MessageBoxImage.Warning,
+            MessageBoxResult.No); // Default to No for safety
 
+        if (result == MessageBoxResult.No) return;
+        
         try
         {
             Directory.Delete(fullTempPath, true); // Recursively delete

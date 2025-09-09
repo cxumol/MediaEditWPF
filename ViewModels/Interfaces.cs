@@ -6,6 +6,7 @@ namespace MediaEditWPF.ViewModels;
 public interface IScenarioViewModel
 {
     event Action? ParametersChanged;
+    event Action? PauseRequested;
     string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings);
 }
 
