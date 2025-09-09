@@ -10,7 +10,7 @@ public class FfprobeService
 {
     public async Task<MediaMetadata?> GetMetadataAsync(string ffprobePath, string filePath)
     {
-        if (string.IsNullOrWhiteSpace(ffprobePath) || !File.Exists(ffprobePath))
+        if (string.IsNullOrWhiteSpace(ffprobePath))
         {
             Debug.WriteLine("ffprobe path is not configured or the file does not exist.");
             return null;

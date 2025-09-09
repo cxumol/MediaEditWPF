@@ -29,13 +29,11 @@ public partial class MainViewModel : ViewModelBase
 
         public string DisplayName { get; }
         public ViewModelBase ViewModelInstance { get; }
-        public IRelayCommand SwitchCommand { get; }
 
-        public ScenarioInfo(string displayName, ViewModelBase viewModelInstance, IRelayCommand switchCommand)
+        public ScenarioInfo(string displayName, ViewModelBase viewModelInstance)
         {
             DisplayName = displayName;
             ViewModelInstance = viewModelInstance;
-            SwitchCommand = switchCommand;
         }
     }
     public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
@@ -87,9 +85,9 @@ public partial class MainViewModel : ViewModelBase
         _concatViewModel = new ConcatViewModel();
         _settingsViewModel = new SettingsViewModel(_settingsService, _settings);
 
-        Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel, ShowLosslessCutViewCommand));
-        Scenarios.Add(new ScenarioInfo("Concat", _concatViewModel, ShowConcatViewCommand));
-        Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel, ShowSettingsViewCommand));
+        Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel));
+        Scenarios.Add(new ScenarioInfo("Concat", _concatViewModel));
+        Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel));
 
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
@@ -328,21 +326,9 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ShowLosslessCutView()
+    private void SwitchScenario(ViewModelBase? targetViewModel)
     {
-        CurrentScenarioViewModel = _losslessCutViewModel;
-    }
-
-    [RelayCommand]
-    private void ShowConcatView()
-    {
-        CurrentScenarioViewModel = _concatViewModel;
-    }
-
-    [RelayCommand]
-    private void ShowSettingsView()
-    {
-        CurrentScenarioViewModel = _settingsViewModel;
+        if (targetViewModel != null) CurrentScenarioViewModel = targetViewModel;
     }
 
     // --- Commands for Media Pager ---

@@ -76,7 +76,8 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <RadioButton Content="{Binding DisplayName}"
-                                Command="{Binding SwitchCommand}"
+                                Command="{Binding DataContext.SwitchScenarioCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding ViewModelInstance}"
                                 Style="{StaticResource ScenarioToggleButtonStyle}"
                                 GroupName="ScenarioSelection"
                                 IsChecked="{Binding IsActive, Mode=OneWay}" />
