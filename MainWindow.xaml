@@ -74,9 +74,17 @@
         </ItemsControl>
 
         <!-- btm -->
-        <TabControl DockPanel.Dock="Bottom" Height="200">
+        <TabControl DockPanel.Dock="Bottom" Height="200" SelectedIndex="{Binding SelectedTabIndex}">
             <TabItem Header="Review">
-                <TextBox IsReadOnly="True" Text="{Binding ReviewMessages}" VerticalScrollBarVisibility="Auto"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding ReviewMessages}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Margin="5,2" TextWrapping="Wrap"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Command">
                 <Grid>

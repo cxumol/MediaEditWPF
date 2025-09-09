@@ -85,7 +85,7 @@ public partial class MainViewModel : ViewModelBase
 
         Scenarios.Add(new ScenarioInfo("Lossless Cut", _losslessCutViewModel, ShowLosslessCutViewCommand));
         Scenarios.Add(new ScenarioInfo("Settings", _settingsViewModel, ShowSettingsViewCommand));
-        
+
         PlayerViewModel.PropertyChanged += (sender, args) =>
         {
             if (args.PropertyName == nameof(PlayerViewModel.Duration))
@@ -98,6 +98,7 @@ public partial class MainViewModel : ViewModelBase
         };
 
         CurrentScenarioViewModel = _losslessCutViewModel; // default scenario
+        ReviewMessages.Add("Application ready. Please drag and drop media files.");
     }
 
     private void UpdateGeneratedCommands()
@@ -125,13 +126,14 @@ public partial class MainViewModel : ViewModelBase
             new[] { Environment.NewLine },
             StringSplitOptions.RemoveEmptyEntries);
 
+        ReviewMessages.Clear();
         if (!commandsToRun.Any())
         {
-            ReviewMessages = "No commands to execute.";
+            ReviewMessages.Add("No commands to execute.");
             return;
         }
 
-        ReviewMessages = $"Starting {commandsToRun.Length} tasks...";
+        ReviewMessages.Add($"Starting {commandsToRun.Length} tasks...");
 
         // Create all task objects first and add them to the list
         var newTasks = new List<FfmpegTask>();
@@ -151,7 +153,7 @@ public partial class MainViewModel : ViewModelBase
         // Execute tasks serially
         foreach (var task in newTasks) await _processExecutionService.ExecuteAsync(task);
 
-        ReviewMessages = "All tasks completed.";
+        ReviewMessages.Add("All tasks completed.");
     }
     [RelayCommand]
     private void RemoveSelectedTasks(object? selectedItems)
@@ -185,6 +187,8 @@ public partial class MainViewModel : ViewModelBase
         }
         CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1;
         // UI updates
+        ReviewMessages.Clear();
+        ReviewMessages.Add($"{filePaths.Length} file(s) loaded.");
         UpdateGeneratedCommands();
         UnloadAllMediaCommand.NotifyCanExecuteChanged();
     }
@@ -259,7 +263,8 @@ public partial class MainViewModel : ViewModelBase
     {
         MediaFiles.Clear();
         CurrentMediaFileIndex = -1; // triggers OnCurrentMediaFileIndexChanged, calls PlayerViewModel.UnloadMedia()
-        ReviewMessages = "All media files have been unloaded.";
+        ReviewMessages.Clear();
+        ReviewMessages.Add("All media files have been unloaded.");
         UnloadAllMediaCommand.NotifyCanExecuteChanged();
     }
     private bool CanUnloadAllMedia() => MediaFiles.Any();
@@ -270,8 +275,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private FfmpegTask? _selectedTask;
 
-    [ObservableProperty]
-    private string _reviewMessages = "Application ready. Please drag and drop media files.";
+    public ObservableCollection<string> ReviewMessages { get; } = new();
 
     [ObservableProperty]
     private string _generatedCommands = "No commands generated yet. Select a scenario and load files.";

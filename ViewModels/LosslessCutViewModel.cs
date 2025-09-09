@@ -266,7 +266,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
             }
 
             // Pass 2: to merge temp segments
-            var outputPath = Path.Combine(directory, $"{fileName}.merged{extension}");
+            var outputPath = Path.Combine(directory, $"{fileName}.clips_merged{extension}");
             string ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
             if (SelectedConcatMethod == ConcatMethod.Protocol)
             {
