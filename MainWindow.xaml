@@ -56,7 +56,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <converters:EqualityToBooleanConverter x:Key="EqualityToBooleanConverter"/>
     </Window.Resources>
 
     <DockPanel>
@@ -65,21 +64,11 @@
                   ItemsSource="{Binding Scenarios}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <!-- Use RadioButton instead of Button -->
                     <RadioButton Content="{Binding DisplayName}"
                                 Command="{Binding SwitchCommand}"
                                 Style="{StaticResource ScenarioToggleButtonStyle}"
-                                GroupName="ScenarioSelection"> <!-- Group ensures only one is checked -->
-
-                        <!-- IsChecked is true when this item's VM matches the current active VM -->
-                        <RadioButton.IsChecked>
-                            <MultiBinding Converter="{StaticResource EqualityToBooleanConverter}">
-                                <Binding Path="DataContext.CurrentScenarioViewModel" 
-                                        RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                                <Binding Path="ViewModelInstance"/>
-                            </MultiBinding>
-                        </RadioButton.IsChecked>
-                    </RadioButton>
+                                GroupName="ScenarioSelection"
+                                IsChecked="{Binding IsActive, Mode=OneWay}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -134,6 +123,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.View>
                             <GridView>
+                                <GridViewColumn Header="Process ID" DisplayMemberBinding="{Binding Id}" Width="40"/>
                                 <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}"/>
                                 <GridViewColumn Header="Result" DisplayMemberBinding="{Binding FormattedExitCode}"/>
                             </GridView>

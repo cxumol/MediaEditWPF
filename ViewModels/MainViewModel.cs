@@ -21,21 +21,30 @@ public partial class MainViewModel : ViewModelBase
     private readonly ProcessExecutionService _processExecutionService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
-    public record ScenarioInfo(string DisplayName, ViewModelBase ViewModelInstance, IRelayCommand SwitchCommand);
+    public partial class ScenarioInfo : ObservableObject
+    {
+        [ObservableProperty]
+        private bool _isActive;
+
+        public string DisplayName { get; }
+        public ViewModelBase ViewModelInstance { get; }
+        public IRelayCommand SwitchCommand { get; }
+
+        public ScenarioInfo(string displayName, ViewModelBase viewModelInstance, IRelayCommand switchCommand)
+        {
+            DisplayName = displayName;
+            ViewModelInstance = viewModelInstance;
+            SwitchCommand = switchCommand;
+        }
+    }
     public ObservableCollection<ScenarioInfo> Scenarios { get; } = new();
     private readonly LosslessCutViewModel _losslessCutViewModel;
     private readonly SettingsViewModel _settingsViewModel;
 
-    /// <summary>
-    /// Bound to right panel ContentControl
-    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveSegments))]
     private ViewModelBase? _currentScenarioViewModel;
 
-    /// <summary>
-    /// The ViewModel that controls the media player.
-    /// </summary>
     public PlayerViewModel PlayerViewModel { get; }
 
     // --- Media File Management ---
@@ -106,6 +115,9 @@ public partial class MainViewModel : ViewModelBase
 
     // --- Run command ---
 
+    [ObservableProperty]
+    private int _selectedTabIndex = 0; // 0=Review, 1=Command, 2=Logs
+
     [RelayCommand]
     private async Task Run() // It's async, keep the name for simple xaml binding
     {
@@ -133,6 +145,8 @@ public partial class MainViewModel : ViewModelBase
             Tasks.Add(task);
             newTasks.Add(task);
         }
+
+        SelectedTabIndex = 2;
 
         // Execute tasks serially
         foreach (var task in newTasks) await _processExecutionService.ExecuteAsync(task);
@@ -199,6 +213,8 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnCurrentScenarioViewModelChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
     {
+        foreach (var scenario in Scenarios) scenario.IsActive = (scenario.ViewModelInstance == newValue);
+
         // Unsubscribe from the old ViewModel
         if (oldValue is IScenarioViewModel oldVm) oldVm.ParametersChanged -= UpdateGeneratedCommands;
         if (oldValue is LosslessCutViewModel oldLosslessVm) oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;

@@ -271,7 +271,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
             if (SelectedConcatMethod == ConcatMethod.Protocol)
             {
                 var concatString = string.Join("|", tempFilePaths);
-                sb.AppendLine($"{ffmpegExecutable} -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
+                sb.AppendLine($"{ffmpegExecutable} -y -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
             }
             else // Concat Demuxer
             {
@@ -280,7 +280,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
                 try { File.WriteAllText(fileListPath, fileListContent); }
                 catch (Exception e) { return $"# ERROR: Could not write temporary file list: {e.Message}"; }
 
-                sb.AppendLine($"{ffmpegExecutable} -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
+                sb.AppendLine($"{ffmpegExecutable} -y -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
                 tempFilePaths.Add(fileListPath);
             }
 
@@ -304,6 +304,6 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, I
         // no need h264_mp4toannexb on current ffmpeg versions for h264
         var codecOptions = "-codec copy";
         
-        return $"{ffmpegExecutable} -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
+        return $"{ffmpegExecutable} -y -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
     }
 }

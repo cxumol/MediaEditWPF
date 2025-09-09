@@ -9,9 +9,6 @@ using MediaEditWPF.Services;
 
 namespace MediaEditWPF;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
@@ -27,7 +24,7 @@ public partial class App : Application
             args.Handled = true; // Mark as handled to prevent immediate shutdown
         };
 
-        Core.Initialize(); // Initialize LibVLC
+        LibVLCSharp.Shared.Core.Initialize();
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -37,22 +34,56 @@ public partial class App : Application
 
         if (settings.ClearTempPolicy == TempFileClearPolicy.OnExit)
         {
-            try
-            {
-                if (Directory.Exists(settings.TempFolderPath))
-                {
-                    Directory.Delete(settings.TempFolderPath, true); // Recursively delete
-                    Debug.WriteLine($"OnExit cleanup: Deleted temporary directory '{settings.TempFolderPath}'.");
-                }
-            }
-            catch (Exception ex)
-            {
-                // Log if deletion fails, but don't prevent shutdown.
-                Debug.WriteLine($"OnExit cleanup failed: {ex.Message}");
-            }
+            CleanupTemporaryDirectory(settings.TempFolderPath);
         }
 
         base.OnExit(e);
+    }
+    private void CleanupTemporaryDirectory(string tempFolderPath)
+    {
+        if (string.IsNullOrWhiteSpace(tempFolderPath) || !Directory.Exists(tempFolderPath))
+        {
+            Debug.WriteLine("OnExit cleanup skipped: Temporary directory is not set or does not exist.");
+            return;
+        }
+
+        // Normalize paths to avoid comparison issues
+        var fullTempPath = Path.GetFullPath(tempFolderPath);
+        var defaultAppTempPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MediaEditWPF"));
+
+        if (!fullTempPath.StartsWith(defaultAppTempPath, StringComparison.OrdinalIgnoreCase))
+        {
+            var safetyCheckResult = MessageBox.Show(
+                $"Warning: The configured temporary directory is not in a standard location:\n\n\"{fullTempPath}n\"\n\nDeleting this directory and all its contents could lead to data loss. " +
+                "Are you absolutely sure you want to proceed with the cleanup?",
+                "Unsafe Temporary Path - Confirm Cleanup",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No); // Default to No
+            if (safetyCheckResult == MessageBoxResult.No) return;
+        }
+        var result = MessageBox.Show(
+            $"You have configured the application to clear temporary files on exit.\n\n" +
+            $"This will permanently delete the following directory and all its contents:\n\n" +
+            $"\"{fullTempPath}\"\n\n" +
+            $"Do you want to proceed?",
+            "Confirm Temporary File Cleanup",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes); // Default to Yes for convenience
+        if (result == MessageBoxResult.No) return;
+
+        try
+        {
+            Directory.Delete(fullTempPath, true); // Recursively delete
+            Debug.WriteLine($"OnExit cleanup: Successfully deleted temporary directory '{fullTempPath}'.");
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"OnExit cleanup failed for '{fullTempPath}': {ex.Message}");
+            MessageBox.Show($"Failed to delete the temporary directory:\n\n'{fullTempPath}'\n\nError: {ex.Message}",
+                "Cleanup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
     private void ShowExceptionAndShutdown(Exception? ex, string eventName)
     {
