@@ -14,7 +14,7 @@ public enum ConcatMethod
     Demuxer   // -f concat -safe 0 -i _.txt -c copy
 }
 
-public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
+public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, ISegmentProvider
 {
     public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
@@ -235,7 +235,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         var directory = Path.GetDirectoryName(inputPath) ?? ".";
         var fileName = Path.GetFileNameWithoutExtension(inputPath);
         var extension = Path.GetExtension(inputPath);
-        
+
         if (!MergeClipsAfterCut)
         {
             // --- 1-PASS: output clips ---
@@ -243,7 +243,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segment = segmentsToProcess[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.part{i + 1}{extension}");
-                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime));
+                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime, settings));
             }
         }
         else
@@ -261,16 +261,17 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var tempExtension = SelectedConcatMethod == ConcatMethod.Protocol ? ".ts" : extension;
                 var tempPath = Path.Combine(tempDir, $"_mediaedit_{fileUniqueId}_{i}{tempExtension}");
                 tempFilePaths.Add(tempPath);
-                
-                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime));
+
+                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime, settings));
             }
 
             // Pass 2: to merge temp segments
             var outputPath = Path.Combine(directory, $"{fileName}.merged{extension}");
+            string ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
             if (SelectedConcatMethod == ConcatMethod.Protocol)
             {
                 var concatString = string.Join("|", tempFilePaths);
-                sb.AppendLine($"ffmpeg -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
+                sb.AppendLine($"{ffmpegExecutable} -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
             }
             else // Concat Demuxer
             {
@@ -278,21 +279,31 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var fileListContent = string.Join(Environment.NewLine, tempFilePaths.Select(p => $"file '{p}'"));
                 try { File.WriteAllText(fileListPath, fileListContent); }
                 catch (Exception e) { return $"# ERROR: Could not write temporary file list: {e.Message}"; }
-                
-                sb.AppendLine($"ffmpeg -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
+
+                sb.AppendLine($"{ffmpegExecutable} -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
+                tempFilePaths.Add(fileListPath);
+            }
+
+            if (settings.ClearTempPolicy == TempFileClearPolicy.AfterTask)
+            {
+                foreach (var tempFile in tempFilePaths)
+                {
+                    sb.AppendLine($"cmd /c del \"{Path.GetFullPath(tempFile)}\"");
+                }
             }
         }
 
         return sb.ToString();
     }
 
-    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool forceToTs = false)
+    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, ApplicationSettings settings)
     {
+        var ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
         var startTimeFormatted = startTime.ToString(@"hh\:mm\:ss\.fff");
         var toArgument = $"-to {endTime:hh\\:mm\\:ss\\.fff}";
-        // no need h264_mp4toannexb on newer ffmpeg versions
-        var codecOptions = forceToTs ? "-c copy -bsf:v h264_mp4toannexb" : "-codec copy";
+        // no need h264_mp4toannexb on current ffmpeg versions for h264
+        var codecOptions = "-codec copy";
         
-        return $"ffmpeg -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
+        return $"{ffmpegExecutable} -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
     }
 }

@@ -1,9 +1,11 @@
-﻿using System.Configuration;
-using System.Data;
-using System.Diagnostics; // Add this
+﻿using System.IO;
+using System.Diagnostics;
 using System.Windows;
-using System.Windows.Threading; // Add this
 using LibVLCSharp.Shared;
+
+using MediaEditWPF.Models;
+using MediaEditWPF.Services;
+
 
 namespace MediaEditWPF;
 
@@ -15,8 +17,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        
-        // --- ADD THIS EXCEPTION HANDLING CODE ---
+
         AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
             ShowExceptionAndShutdown(args.ExceptionObject as Exception, "AppDomain.CurrentDomain.UnhandledException");
 
@@ -26,25 +27,41 @@ public partial class App : Application
             args.Handled = true; // Mark as handled to prevent immediate shutdown
         };
 
-        // --- END OF ADDED CODE ---
-
         Core.Initialize(); // Initialize LibVLC
     }
-    
-    // --- ADD THIS HELPER METHOD ---
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        var settingsService = new SettingsService();
+        var settings = settingsService.Load();
+
+        if (settings.ClearTempPolicy == TempFileClearPolicy.OnExit)
+        {
+            try
+            {
+                if (Directory.Exists(settings.TempFolderPath))
+                {
+                    Directory.Delete(settings.TempFolderPath, true); // Recursively delete
+                    Debug.WriteLine($"OnExit cleanup: Deleted temporary directory '{settings.TempFolderPath}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                // Log if deletion fails, but don't prevent shutdown.
+                Debug.WriteLine($"OnExit cleanup failed: {ex.Message}");
+            }
+        }
+
+        base.OnExit(e);
+    }
     private void ShowExceptionAndShutdown(Exception? ex, string eventName)
     {
         if (ex == null) return;
-        
-        var errorMessage = $"An unhandled exception occurred in {eventName}:\n\n{ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
-        
-        // Log to debug output
-        Debug.WriteLine(errorMessage);
 
-        // Show a message box to the user
+        var errorMessage = $"An unhandled exception occurred in {eventName}:\n\n{ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
+        Debug.WriteLine(errorMessage);
         MessageBox.Show(errorMessage, "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        
-        // Shutdown the application
+
         Current.Shutdown();
     }
 }

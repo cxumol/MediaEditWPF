@@ -18,7 +18,7 @@ public partial class MainViewModel : ViewModelBase
 
     // --- Services and Settings ---
     private readonly SettingsService _settingsService;
-    private readonly FfmpegService _ffmpegService;
+    private readonly ProcessExecutionService _processExecutionService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
     public record ScenarioInfo(string DisplayName, ViewModelBase ViewModelInstance, IRelayCommand SwitchCommand);
@@ -61,13 +61,13 @@ public partial class MainViewModel : ViewModelBase
     /// Used for binding the timeline overlay in the View.
     /// </summary>
     public ObservableCollection<CutSegment>? ActiveSegments =>
-    (CurrentScenarioViewModel as LosslessCutViewModel)?.Segments;
+    (CurrentScenarioViewModel as ISegmentProvider)?.Segments;
 
     public MainViewModel()
     {
         _settingsService = new SettingsService();
         _settings = _settingsService.Load();
-        _ffmpegService = new FfmpegService();
+        _processExecutionService = new ProcessExecutionService();
 
         PlayerViewModel = new PlayerViewModel();
 
@@ -135,10 +135,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         // Execute tasks serially
-        foreach (var task in newTasks)
-        {
-            await _ffmpegService.ExecuteAsync(task, _settings.FfmpegPath);
-        }
+        foreach (var task in newTasks) await _processExecutionService.ExecuteAsync(task);
 
         ReviewMessages = "All tasks completed.";
     }

@@ -58,7 +58,6 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
             _mediaPlayer.Play();
         });
     }
-    public void LoadMedia(string filePath) { /* Moved to LoadMediaAsync */ }
     public async Task UnloadMediaAsync()
     {
         if (!IsMediaLoaded) return;
@@ -77,7 +76,6 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
             IsPlaying = false;
         });
     }
-    public void UnloadMedia() { /* Moved to UnloadMediaAsync */ }
 
     public void Seek(TimeSpan time)
     {

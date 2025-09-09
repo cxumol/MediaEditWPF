@@ -14,12 +14,14 @@ App.xaml
 
 App.xaml.cs
 ```cs
-﻿using System.Configuration;
-using System.Data;
-using System.Diagnostics; // Add this
+﻿using System.IO;
+using System.Diagnostics;
 using System.Windows;
-using System.Windows.Threading; // Add this
 using LibVLCSharp.Shared;
+
+using MediaEditWPF.Models;
+using MediaEditWPF.Services;
+
 
 namespace MediaEditWPF;
 
@@ -31,8 +33,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        
-        // --- ADD THIS EXCEPTION HANDLING CODE ---
+
         AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
             ShowExceptionAndShutdown(args.ExceptionObject as Exception, "AppDomain.CurrentDomain.UnhandledException");
 
@@ -42,25 +43,41 @@ public partial class App : Application
             args.Handled = true; // Mark as handled to prevent immediate shutdown
         };
 
-        // --- END OF ADDED CODE ---
-
         Core.Initialize(); // Initialize LibVLC
     }
-    
-    // --- ADD THIS HELPER METHOD ---
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        var settingsService = new SettingsService();
+        var settings = settingsService.Load();
+
+        if (settings.ClearTempPolicy == TempFileClearPolicy.OnExit)
+        {
+            try
+            {
+                if (Directory.Exists(settings.TempFolderPath))
+                {
+                    Directory.Delete(settings.TempFolderPath, true); // Recursively delete
+                    Debug.WriteLine($"OnExit cleanup: Deleted temporary directory '{settings.TempFolderPath}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                // Log if deletion fails, but don't prevent shutdown.
+                Debug.WriteLine($"OnExit cleanup failed: {ex.Message}");
+            }
+        }
+
+        base.OnExit(e);
+    }
     private void ShowExceptionAndShutdown(Exception? ex, string eventName)
     {
         if (ex == null) return;
-        
-        var errorMessage = $"An unhandled exception occurred in {eventName}:\n\n{ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
-        
-        // Log to debug output
-        Debug.WriteLine(errorMessage);
 
-        // Show a message box to the user
+        var errorMessage = $"An unhandled exception occurred in {eventName}:\n\n{ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
+        Debug.WriteLine(errorMessage);
         MessageBox.Show(errorMessage, "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        
-        // Shutdown the application
+
         Current.Shutdown();
     }
 }
@@ -389,6 +406,12 @@ MainWindow.xaml
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Running">
+                                        <Setter Property="Foreground" Value="Blue"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Waiting">
+                                        <Setter Property="Foreground" Value="Gray"/>
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Completed">
                                         <Setter Property="Foreground" Value="Green"/>
                                     </DataTrigger>
@@ -794,55 +817,86 @@ public partial class MediaFile : ObservableObject
 }
 ```
 
-Services/FfmpegService.cs
+Services/ProcessExecutionService.cs
 ```cs
 using System.Diagnostics;
-using System.Threading.Tasks;
 using MediaEditWPF.Models;
 
 namespace MediaEditWPF.Services;
 
-public class FfmpegService
+public class ProcessExecutionService
 {
-    public async Task ExecuteAsync(FfmpegTask task, string? ffmpegPath)
+    public async Task ExecuteAsync(FfmpegTask task)
     {
-        ffmpegPath ??= "ffmpeg.exe";
         task.Status = FfmpegTask.TaskStatus.Running;
-        var cmdArgs = task.Command.TrimStart()
-            .StartsWith("ffmpeg", StringComparison.OrdinalIgnoreCase)
-                ? task.Command.TrimStart()[(task.Command.TrimStart()
-                    .StartsWith("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) ? 10 : 6)..]
-                : task.Command;
-        task.LogOutput = $"Executing: {ffmpegPath} {cmdArgs}\n\n";
+        task.LogOutput = $"Executing: {task.Command}\n\n";
+
+        string executable, arguments;
+
+        var command = task.Command.Trim();
 
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = ffmpegPath,
-            Arguments = cmdArgs,
             RedirectStandardError = true,
+            RedirectStandardOutput = true, // Capture output from all commands
             UseShellExecute = false,
             CreateNoWindow = true,
         };
 
+        if (command.StartsWith("del ", StringComparison.OrdinalIgnoreCase) || 
+            command.StartsWith("rmdir ", StringComparison.OrdinalIgnoreCase) || 
+            command.StartsWith("erase ", StringComparison.OrdinalIgnoreCase))
+        {
+            processStartInfo.FileName = "cmd.exe";
+            processStartInfo.Arguments = $"/c {command}";
+        }
+        else
+        {
+            if (command.StartsWith("\""))
+            {
+                var endQuoteIndex = command.IndexOf('"', 1);
+                if (endQuoteIndex == -1)
+                {
+                    task.LogOutput += "FATAL ERROR: Malformed command with an unclosed quote.";
+                    task.Status = FfmpegTask.TaskStatus.Failed;
+                    task.ExitCode = -1;
+                    return;
+                }
+                executable = command.Substring(1, endQuoteIndex - 1);
+                arguments = command.Substring(endQuoteIndex + 1).TrimStart();
+            }
+            else
+            {
+                var firstSpaceIndex = command.IndexOf(' ');
+                if (firstSpaceIndex == -1)
+                {
+                    executable = command;
+                    arguments = string.Empty;
+                }
+                else
+                {
+                    executable = command.Substring(0, firstSpaceIndex);
+                    arguments = command.Substring(firstSpaceIndex + 1);
+                }
+            }
+            processStartInfo.FileName = executable;
+            processStartInfo.Arguments = arguments;
+        }
+
         using var process = new Process { StartInfo = processStartInfo };
 
         try
-        {
-            // Capture stderr
-            process.ErrorDataReceived += (sender, args) =>
-            {
-                if (args.Data != null)
-                {
-                    // Append output on the UI thread if necessary, but for TextBox it's usually fine
-                    MediaEditWPF.App.Current.Dispatcher.Invoke(() =>
-                    {
-                        task.LogOutput += args.Data + "\n";
-                    });
-                }
+        { // Capture stdout and stderr
+            process.OutputDataReceived += (sender, args) => {
+                if(args.Data != null) App.Current.Dispatcher.Invoke(() => task.LogOutput += args.Data + "\n");
+            };
+            process.ErrorDataReceived += (sender, args) => {
+                if (args.Data != null) App.Current.Dispatcher.Invoke(() => task.LogOutput += args.Data + "\n");
             };
 
             process.Start();
-            process.BeginErrorReadLine(); // Start reading stderr asynchronously
+            process.BeginOutputReadLine(); // Read stdout/stderr in async
+            process.BeginErrorReadLine();
 
             await process.WaitForExitAsync();
 
@@ -992,18 +1046,22 @@ public class BindingProxy : Freezable
 }
 ```
 
-ViewModels/IScenarioViewModel.cs
+ViewModels/Interfaces.cs
 ```cs
 using System.Collections.ObjectModel;
 using MediaEditWPF.Models;
 
 namespace MediaEditWPF.ViewModels;
 
-// An interface for ViewModels that can generate ffmpeg commands.
 public interface IScenarioViewModel
 {
     event Action? ParametersChanged;
     string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings);
+}
+
+public interface ISegmentProvider
+{
+    ObservableCollection<CutSegment> Segments { get; }
 }
 ```
 
@@ -1025,7 +1083,7 @@ public enum ConcatMethod
     Demuxer   // -f concat -safe 0 -i _.txt -c copy
 }
 
-public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
+public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel, ISegmentProvider
 {
     public PlayerViewModel? Player { get; set; }
     public event Action? ParametersChanged;
@@ -1246,7 +1304,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
         var directory = Path.GetDirectoryName(inputPath) ?? ".";
         var fileName = Path.GetFileNameWithoutExtension(inputPath);
         var extension = Path.GetExtension(inputPath);
-        
+
         if (!MergeClipsAfterCut)
         {
             // --- 1-PASS: output clips ---
@@ -1254,7 +1312,7 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
             {
                 var segment = segmentsToProcess[i];
                 var outputPath = Path.Combine(directory, $"{fileName}.part{i + 1}{extension}");
-                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime));
+                sb.AppendLine(CreateCutCommand(inputPath, outputPath, segment.StartTime, segment.EndTime, settings));
             }
         }
         else
@@ -1272,16 +1330,17 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var tempExtension = SelectedConcatMethod == ConcatMethod.Protocol ? ".ts" : extension;
                 var tempPath = Path.Combine(tempDir, $"_mediaedit_{fileUniqueId}_{i}{tempExtension}");
                 tempFilePaths.Add(tempPath);
-                
-                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime));
+
+                sb.AppendLine(CreateCutCommand(inputPath, tempPath, segment.StartTime, segment.EndTime, settings));
             }
 
             // Pass 2: to merge temp segments
             var outputPath = Path.Combine(directory, $"{fileName}.merged{extension}");
+            string ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
             if (SelectedConcatMethod == ConcatMethod.Protocol)
             {
                 var concatString = string.Join("|", tempFilePaths);
-                sb.AppendLine($"ffmpeg -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
+                sb.AppendLine($"{ffmpegExecutable} -i \"concat:{concatString}\" -c copy \"{outputPath}\"");
             }
             else // Concat Demuxer
             {
@@ -1289,22 +1348,32 @@ public partial class LosslessCutViewModel : ViewModelBase, IScenarioViewModel
                 var fileListContent = string.Join(Environment.NewLine, tempFilePaths.Select(p => $"file '{p}'"));
                 try { File.WriteAllText(fileListPath, fileListContent); }
                 catch (Exception e) { return $"# ERROR: Could not write temporary file list: {e.Message}"; }
-                
-                sb.AppendLine($"ffmpeg -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
+
+                sb.AppendLine($"{ffmpegExecutable} -f concat -safe 0 -i \"{fileListPath}\" -c copy \"{outputPath}\"");
+                tempFilePaths.Add(fileListPath);
+            }
+
+            if (settings.ClearTempPolicy == TempFileClearPolicy.AfterTask)
+            {
+                foreach (var tempFile in tempFilePaths)
+                {
+                    sb.AppendLine($"cmd /c del \"{Path.GetFullPath(tempFile)}\"");
+                }
             }
         }
 
         return sb.ToString();
     }
 
-    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, bool forceToTs = false)
+    private string CreateCutCommand(string inputPath, string outputPath, TimeSpan startTime, TimeSpan endTime, ApplicationSettings settings)
     {
+        var ffmpegExecutable = $"\"{settings.FfmpegPath}\"";
         var startTimeFormatted = startTime.ToString(@"hh\:mm\:ss\.fff");
         var toArgument = $"-to {endTime:hh\\:mm\\:ss\\.fff}";
-        // no need h264_mp4toannexb on newer ffmpeg versions
-        var codecOptions = forceToTs ? "-c copy -bsf:v h264_mp4toannexb" : "-codec copy";
+        // no need h264_mp4toannexb on current ffmpeg versions for h264
+        var codecOptions = "-codec copy";
         
-        return $"ffmpeg -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
+        return $"{ffmpegExecutable} -ss {startTimeFormatted} {toArgument} -accurate_seek -i \"{inputPath}\" {codecOptions} -avoid_negative_ts 1 \"{outputPath}\"";
     }
 }
 ```
@@ -1331,7 +1400,7 @@ public partial class MainViewModel : ViewModelBase
 
     // --- Services and Settings ---
     private readonly SettingsService _settingsService;
-    private readonly FfmpegService _ffmpegService;
+    private readonly ProcessExecutionService _processExecutionService;
     private readonly ApplicationSettings _settings;
     // --- ViewModels for different scenarios (Singleton pattern) ---
     public record ScenarioInfo(string DisplayName, ViewModelBase ViewModelInstance, IRelayCommand SwitchCommand);
@@ -1374,13 +1443,13 @@ public partial class MainViewModel : ViewModelBase
     /// Used for binding the timeline overlay in the View.
     /// </summary>
     public ObservableCollection<CutSegment>? ActiveSegments =>
-    (CurrentScenarioViewModel as LosslessCutViewModel)?.Segments;
+    (CurrentScenarioViewModel as ISegmentProvider)?.Segments;
 
     public MainViewModel()
     {
         _settingsService = new SettingsService();
         _settings = _settingsService.Load();
-        _ffmpegService = new FfmpegService();
+        _processExecutionService = new ProcessExecutionService();
 
         PlayerViewModel = new PlayerViewModel();
 
@@ -1448,10 +1517,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         // Execute tasks serially
-        foreach (var task in newTasks)
-        {
-            await _ffmpegService.ExecuteAsync(task, _settings.FfmpegPath);
-        }
+        foreach (var task in newTasks) await _processExecutionService.ExecuteAsync(task);
 
         ReviewMessages = "All tasks completed.";
     }
@@ -1640,7 +1706,6 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
             _mediaPlayer.Play();
         });
     }
-    public void LoadMedia(string filePath) { /* Moved to LoadMediaAsync */ }
     public async Task UnloadMediaAsync()
     {
         if (!IsMediaLoaded) return;
@@ -1659,7 +1724,6 @@ public partial class PlayerViewModel : ViewModelBase, IDisposable
             IsPlaying = false;
         });
     }
-    public void UnloadMedia() { /* Moved to UnloadMediaAsync */ }
 
     public void Seek(TimeSpan time)
     {
