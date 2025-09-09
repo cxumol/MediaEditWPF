@@ -12,6 +12,7 @@ public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel
     private readonly AIService _aiService;
     public event Action? ParametersChanged;
     public event Action? PauseRequested;
+    public event ReviewMessageRequestedEventHandler? ReviewMessageRequested;
     
     [ObservableProperty]
     private string _userPrompt = "Convert the video to webm format with VP9 codec and Opus audio.";

@@ -4,8 +4,5 @@ namespace MediaEditWPF.Views;
 
 public partial class LoudnessNormView : UserControl
 {
-    public LoudnessNormView()
-    {
-        InitializeComponent();
-    }
+    public LoudnessNormView() => InitializeComponent();
 }

@@ -132,7 +132,7 @@
                             <ContextMenu>
                                 <MenuItem Header="Remove Selected" 
                                           Command="{Binding RemoveSelectedTasksCommand}"
-                                          CommandParameter="{Binding ElementName=TasksListView, Path=SelectedItems}"/>
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                             </ContextMenu>
                         </ListView.ContextMenu>
                         <ListView.ItemContainerStyle>

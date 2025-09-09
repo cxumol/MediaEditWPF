@@ -7,10 +7,11 @@ using MediaEditWPF.Services;
 
 namespace MediaEditWPF.ViewModels;
 
-public partial class RemuxDemuxViewModel : ViewModelBase, IScenarioViewModel
+public partial class RemuxDemuxViewModel : ViewModelBase, IScenarioViewModel, IActiveMediaDependent
 {
     public event Action? ParametersChanged;
     public event Action? PauseRequested;
+    public event ReviewMessageRequestedEventHandler? ReviewMessageRequested;
     
     [ObservableProperty]
     private int _selectedTabIndex = 0; // 0 for Remux, 1 for Demux
@@ -31,10 +32,11 @@ public partial class RemuxDemuxViewModel : ViewModelBase, IScenarioViewModel
     public void UpdateMediaStreams(ObservableCollection<StreamInfo> streams)
     {
         MediaStreams.Clear();
-        foreach (var stream in streams)
-        {
-            MediaStreams.Add(stream);
-        }
+        foreach (var stream in streams) MediaStreams.Add(stream);
+    }
+    public void SetActiveMediaFile(MediaFile? newMediaFile)
+    {
+        if (newMediaFile == null) MediaStreams.Clear();
     }
     
     public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings)

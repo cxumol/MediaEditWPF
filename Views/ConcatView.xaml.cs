@@ -4,8 +4,5 @@ namespace MediaEditWPF.Views;
 
 public partial class ConcatView : UserControl
 {
-    public ConcatView()
-    {
-        InitializeComponent();
-    }
+    public ConcatView() => InitializeComponent();
 }

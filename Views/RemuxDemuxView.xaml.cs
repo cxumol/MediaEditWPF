@@ -4,8 +4,5 @@ namespace MediaEditWPF.Views;
 
 public partial class RemuxDemuxView : UserControl
 {
-    public RemuxDemuxView()
-    {
-        InitializeComponent();
-    }
+    public RemuxDemuxView() => InitializeComponent();
 }

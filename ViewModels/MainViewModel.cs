@@ -91,7 +91,7 @@ public partial class MainViewModel : ViewModelBase
 
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         _concatViewModel = new ConcatViewModel();
-        _silenceCutViewModel = new SilenceCutViewModel();
+        _silenceCutViewModel = new SilenceCutViewModel(_settings, _processExecutionService);
         _loudnessNormViewModel = new LoudnessNormViewModel();
         _remuxDemuxViewModel = new RemuxDemuxViewModel();
         _aiEditViewModel = new AIEditViewModel(_aiService);
@@ -109,9 +109,14 @@ public partial class MainViewModel : ViewModelBase
         {
             if (args.PropertyName == nameof(PlayerViewModel.Duration))
             {
-                if (CurrentScenarioViewModel is LosslessCutViewModel vm)
+                // Prioritize VLC's duration over ffprobe's
+                if (CurrentMediaFileIndex >= 0 && CurrentMediaFileIndex < MediaFiles.Count)
                 {
-                    vm.UpdateAllSegmentsDuration(PlayerViewModel.Duration);
+                    var currentFile = MediaFiles[CurrentMediaFileIndex];
+                    var vlcDuration = TimeSpan.FromMilliseconds(PlayerViewModel.Duration);
+
+                    // avoid excessive notifications.
+                    if (Math.Abs((currentFile.Duration - vlcDuration).TotalMilliseconds) > 1000) currentFile.Duration = vlcDuration;
                 }
             }
         };
@@ -132,15 +137,22 @@ public partial class MainViewModel : ViewModelBase
             GeneratedCommands = "This view does not generate commands.";
         }
         CheckMediaCompatibility();
+        if (!ReviewMessages.Any())
+        {
+            if (MediaFiles.Any())
+            {
+                ReviewMessages.Add($"Ready. {MediaFiles.Count} file(s) loaded. Current scenario: {CurrentScenarioViewModel?.GetType().Name.Replace("ViewModel", "") ?? "N/A"}.");
+            }
+            else
+            {
+                ReviewMessages.Add("Application ready. Please drag and drop media files.");
+            }
+        }
     }
 
     private void CheckMediaCompatibility()
     {
-        if (!MediaFiles.Any())
-        {
-            ReviewMessages.Add("Application ready. Please drag and drop media files.");
-            return;
-        }
+        if (!MediaFiles.Any()) return;
 
         if (CurrentScenarioViewModel is ConcatViewModel)
         {
@@ -283,13 +295,12 @@ public partial class MainViewModel : ViewModelBase
             // mediaFile.Metadata = await _ffprobeService.GetMetadataAsync(_settings.FfprobePath, file);
             var (metadata, streams) = await _ffprobeService.GetMediaDetailsAsync(_settings.FfprobePath, file);
             mediaFile.Metadata = metadata;
-            if (MediaFiles.Count == 0) _remuxDemuxViewModel.UpdateMediaStreams(streams);
+            mediaFile.Streams = streams;
+            // if (MediaFiles.Count == 0) _remuxDemuxViewModel.UpdateMediaStreams(streams);
             MediaFiles.Add(mediaFile);
         }
         CurrentMediaFileIndex = MediaFiles.Any() ? 0 : -1;
         // UI updates
-        ReviewMessages.Clear();
-        ReviewMessages.Add($"{filePaths.Length} file(s) loaded.");
         UpdateGeneratedCommands();
         UnloadAllMediaCommand.NotifyCanExecuteChanged();
     }
@@ -300,9 +311,10 @@ public partial class MainViewModel : ViewModelBase
     }
     private async Task UpdatePlayerMediaAsync(int newIndex)
     {
+        MediaFile? fileToLoad = null;
         if (newIndex >= 0 && newIndex < MediaFiles.Count)
         {
-            var fileToLoad = MediaFiles[newIndex];
+            fileToLoad = MediaFiles[newIndex];
             await PlayerViewModel.LoadMediaAsync(fileToLoad.FilePath);
             MainWindowTitle = $"MediaEditWPF: {Path.GetFileName(fileToLoad.FilePath)}";
         }
@@ -311,6 +323,9 @@ public partial class MainViewModel : ViewModelBase
             await PlayerViewModel.UnloadMediaAsync();
             MainWindowTitle = "MediaEditWPF";
         }
+
+        if (CurrentScenarioViewModel is IActiveMediaDependent dependentVm) dependentVm.SetActiveMediaFile(fileToLoad);
+        if (CurrentScenarioViewModel is RemuxDemuxViewModel rdvm) rdvm.UpdateMediaStreams(fileToLoad?.Streams ?? new ObservableCollection<StreamInfo>());
         UpdateGeneratedCommands();
     }
 
@@ -331,6 +346,7 @@ public partial class MainViewModel : ViewModelBase
         {
             oldVm.ParametersChanged -= UpdateGeneratedCommands;
             oldVm.PauseRequested -= PlayerViewModel.Pause;
+            oldVm.ReviewMessageRequested -= OnReviewMessageRequested;
         }
         if (oldValue is LosslessCutViewModel oldLosslessVm) oldLosslessVm.SeekRequested -= PlayerViewModel.Seek;
         if (oldValue is SilenceCutViewModel oldSCVm) oldSCVm.SeekRequested -= PlayerViewModel.Seek;
@@ -340,9 +356,16 @@ public partial class MainViewModel : ViewModelBase
         {
             newVm.ParametersChanged += UpdateGeneratedCommands;
             newVm.PauseRequested += PlayerViewModel.Pause;
+            newVm.ReviewMessageRequested += OnReviewMessageRequested;
         }
         if (newValue is LosslessCutViewModel newLosslessVm) newLosslessVm.SeekRequested += PlayerViewModel.Seek;
         if (newValue is SilenceCutViewModel newSCVm) newSCVm.SeekRequested += PlayerViewModel.Seek;
+
+        var currentFile = (CurrentMediaFileIndex >= 0 && CurrentMediaFileIndex < MediaFiles.Count)
+            ? MediaFiles[CurrentMediaFileIndex]
+            : null;
+        if (newValue is IActiveMediaDependent dependentVm) dependentVm.SetActiveMediaFile(currentFile);
+         if (newValue is RemuxDemuxViewModel rdvm) rdvm.UpdateMediaStreams(currentFile?.Streams ?? new ObservableCollection<StreamInfo>());
 
         UpdateGeneratedCommands();
     }
@@ -387,6 +410,12 @@ public partial class MainViewModel : ViewModelBase
     private FfmpegTask? _selectedTask;
 
     public ObservableCollection<string> ReviewMessages { get; } = new();
+    private void OnReviewMessageRequested(object sender, IEnumerable<string> messages)
+    {
+        ReviewMessages.Clear();
+        foreach (var message in messages) ReviewMessages.Add(message);
+        SelectedTabIndex = 0; // Switch to Review tab
+    }
 
     [ObservableProperty]
     private string _generatedCommands = "No commands generated yet. Select a scenario and load files.";

@@ -10,6 +10,7 @@ public partial class LoudnessNormViewModel : ViewModelBase, IScenarioViewModel
 {
     public event Action? ParametersChanged;
     public event Action? PauseRequested;
+    public event ReviewMessageRequestedEventHandler? ReviewMessageRequested;
 
     [ObservableProperty] private double _targetI = -23.0;
     [ObservableProperty] private double _targetLra = 7.0;

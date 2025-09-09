@@ -10,6 +10,8 @@
              d:DesignHeight="450" d:DesignWidth="400">
     <UserControl.Resources>
         <converters:MultiBindingConverter x:Key="MultiBindingConverter"/>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <converters:EnumToBooleanConverter x:Key="EnumToBooleanConverter"/>
     </UserControl.Resources>
     <StackPanel Margin="10">
         <GroupBox Header="Silence Detection Parameters" Margin="0,0,0,10">
@@ -31,14 +33,7 @@
             </Grid>
         </GroupBox>
         
-        <Button Content="Detect Silent Segments" Command="{Binding DetectSilenceAsyncCommand}" Margin="0,0,0,10">
-            <Button.CommandParameter>
-                <MultiBinding Converter="{x:Static converters:MultiBindingConverter.Instance}">
-                    <Binding Path="DataContext.MediaFiles[0]" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                    <Binding Path="DataContext.Settings" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                    <Binding Path="DataContext.ProcessExecutionService" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                </MultiBinding>
-            </Button.CommandParameter>
+        <Button Command="{Binding DetectSilenceCommand}" Margin="0,0,0,10">
             <Button.Style>
                 <Style TargetType="Button">
                     <Setter Property="Content" Value="Detect Silent Segments"/>
@@ -56,14 +51,34 @@
 
         <CheckBox Content="Exclude detected segments (cut silence)" IsChecked="{Binding IsExcludeMode}" Margin="0,10,0,5"/>
         <CheckBox Content="Merge clips after cut" IsChecked="{Binding MergeClipsAfterCut}"/>
-
-        <TextBlock Text="Detected Segments:" Margin="0,10,0,5"/>
+        
+        <GroupBox Header="Merge Method" Margin="0,5,0,5"
+                  Visibility="{Binding MergeClipsAfterCut, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Margin="5">
+                <RadioButton GroupName="ConcatMethodSilence" Content="Concat Protocol (.ts)" IsChecked="{Binding Path=SelectedConcatMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter={x:Static viewmodels:ConcatMethod.Protocol}}"/>
+                <RadioButton GroupName="ConcatMethodSilence" Content="Concat Demuxer (file list)" IsChecked="{Binding Path=SelectedConcatMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter={x:Static viewmodels:ConcatMethod.Demuxer}}" Margin="0,5,0,0"/>
+            </StackPanel>
+        </GroupBox>
+        
+        <TextBlock Text="Detected Segments (editable):" Margin="0,10,0,5"/>
+        <!-- UPDATED: Made ListView editable -->
         <ListView ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegment}" MaxHeight="200">
-            <!-- Reuse ListView from LosslessCutView if desired -->
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="Start Time" DisplayMemberBinding="{Binding StartTime, StringFormat='hh\\:mm\\:ss\\.fff'}"/>
-                    <GridViewColumn Header="End Time" DisplayMemberBinding="{Binding EndTime, StringFormat='hh\\:mm\\:ss\\.fff'}"/>
+                    <GridViewColumn Header="Start (hh:mm:ss.ms)">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding StartTime, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:hh\\:mm\\:ss\\.fff}}" BorderThickness="0" Background="Transparent"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="End (hh:mm:ss.ms)">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding EndTime, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:hh\\:mm\\:ss\\.fff}}" BorderThickness="0" Background="Transparent"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
                 </GridView>
             </ListView.View>
         </ListView>

@@ -15,7 +15,7 @@ public class FfprobeService
         var metadata = new MediaMetadata();
         var streams = new ObservableCollection<StreamInfo>();
 
-        if (string.IsNullOrWhiteSpace(ffprobePath) || !File.Exists(ffprobePath))
+        if (string.IsNullOrWhiteSpace(ffprobePath))
         {
             Debug.WriteLine("ffprobe path is not configured or the file does not exist.");
             return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);

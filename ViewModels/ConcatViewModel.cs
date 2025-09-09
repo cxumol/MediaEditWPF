@@ -11,6 +11,7 @@ public partial class ConcatViewModel : ViewModelBase, IScenarioViewModel
 {
     public event Action? ParametersChanged;
     public event Action? PauseRequested;
+    public event ReviewMessageRequestedEventHandler? ReviewMessageRequested;
     
     [ObservableProperty]
     private ConcatMethod _selectedConcatMethod = ConcatMethod.Protocol;
