@@ -1,4 +1,4 @@
-using System;
+using System.Text;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -10,11 +10,16 @@ namespace MediaEditWPF.Services;
 
 public class FfprobeService
 {
-        public async Task<Tuple<MediaMetadata?, ObservableCollection<StreamInfo>>> GetMediaDetailsAsync(string ffprobePath, string filePath)
+    private readonly ProcessExecutionService _processService;
+    public FfprobeService(ProcessExecutionService processService)
+    {
+        _processService = processService;
+    }
+
+    public async Task<Tuple<MediaMetadata?, ObservableCollection<StreamInfo>>> GetMediaDetailsAsync(string ffprobePath, string filePath, FfmpegTask? associatedTask = null)
     {
         var metadata = new MediaMetadata();
         var streams = new ObservableCollection<StreamInfo>();
-
         if (string.IsNullOrWhiteSpace(ffprobePath))
         {
             Debug.WriteLine("ffprobe path is not configured or the file does not exist.");
@@ -26,46 +31,47 @@ public class FfprobeService
             Debug.WriteLine($"Media file not found: {filePath}");
             return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
         }
-        
+
         var arguments = $"-v quiet -print_format json -show_format -show_streams \"{filePath}\"";
-        
-        var processStartInfo = new ProcessStartInfo
+        if (associatedTask != null)
         {
-            FileName = ffprobePath,
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8
-        };
-        
-        using var process = new Process { StartInfo = processStartInfo };
-        
+            associatedTask.Status = FfmpegTask.TaskStatus.Running;
+            associatedTask.LogOutput = $"Executing: {ffprobePath} {arguments}\n\n";
+        }
+
         try
         {
-            process.Start();
-            string jsonOutput = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-
-            if (process.ExitCode != 0)
+            var result = await _processService.RunAndGetOutputAsync(ffprobePath, arguments);
+            
+            if (associatedTask != null)
             {
-                Debug.WriteLine($"ffprobe failed for '{filePath}' with exit code {process.ExitCode}.");
-                return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
+                associatedTask.ExitCode = result.ExitCode;
+                associatedTask.Status = result.ExitCode == 0 ? FfmpegTask.TaskStatus.Completed : FfmpegTask.TaskStatus.Failed;
+                associatedTask.LogOutput += result.StandardError; // ffprobe might output warnings to stderr
+                if (result.ExitCode != 0) associatedTask.LogOutput += $"\nffprobe failed for '{filePath}' with exit code {result.ExitCode}.";
             }
             
-            ParseFfprobeJson(jsonOutput, metadata, streams);
+            if (result.ExitCode != 0)
+            {
+                Debug.WriteLine($"ffprobe failed for '{filePath}' with exit code {result.ExitCode}.");
+                return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, new ObservableCollection<StreamInfo>());
+            }
+            
+            
+            ParseFfprobeJson(result.StandardOutput, metadata, streams);
             return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(metadata, streams);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Exception while running ffprobe for '{filePath}': {ex.Message}");
-            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, streams);
+            if (associatedTask != null)
+            {
+                associatedTask.LogOutput += $"\n--- FATAL ERROR ---\n{ex.Message}";
+                associatedTask.Status = FfmpegTask.TaskStatus.Failed;
+                associatedTask.ExitCode = -1;
+            }
+            return Tuple.Create<MediaMetadata?, ObservableCollection<StreamInfo>>(null, new ObservableCollection<StreamInfo>());
         }
-    }
-    public async Task<MediaMetadata?> GetMetadataAsync(string ffprobePath, string filePath)
-    {
-        var (metadata, _) = await GetMediaDetailsAsync(ffprobePath, filePath);
-        return metadata;
     }
 
     private void ParseFfprobeJson(string json, MediaMetadata metadata, ObservableCollection<StreamInfo> streams)

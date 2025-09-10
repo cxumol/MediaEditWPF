@@ -57,10 +57,10 @@ public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel
         {
             var inputPath = $"\"{file.FilePath}\"";
             var outDir = Path.GetDirectoryName(file.FilePath) ?? ".";
-            var outName = $"{Path.GetFileNameWithoutExtension(file.FilePath)}.ai_edited";
-            // A smarter replace might be needed, but this covers simple cases.
+            var outName = $"{Path.GetFileNameWithoutExtension(file.FilePath)}.ai_edited{Path.GetExtension(file.FilePath)}";
+            // may need smarter replace
             var cmd = GeneratedCommand.Replace("INPUT_FILE", inputPath)
-                                      .Replace("OUTPUT_FILE", $"\"{Path.Combine(outDir, outName)}\""); // Simple placeholder
+                                      .Replace("OUTPUT_FILE", $"\"{Path.Combine(outDir, outName)}\"");
             finalCommands.AppendLine(cmd);
         }
         

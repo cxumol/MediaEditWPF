@@ -1,5 +1,5 @@
+using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaEditWPF.Models;
@@ -11,6 +11,8 @@ public partial class SilenceCutViewModel : CutViewModelBase, IActiveMediaDepende
 {
     private readonly ApplicationSettings _settings;
     private readonly ProcessExecutionService _processService;
+    private readonly Action _switchToLogsTab;
+    private readonly ObservableCollection<FfmpegTask> _globalTasks;
     protected override string MergedFileNameSuffix => "silence_removed";
 
     [ObservableProperty]
@@ -19,11 +21,13 @@ public partial class SilenceCutViewModel : CutViewModelBase, IActiveMediaDepende
     [ObservableProperty] private double _noiseToleranceDb = -40;
     [ObservableProperty] private double _minSilenceDurationSecs = 2.0;
     [ObservableProperty] private bool _isDetecting;
-    
-    public SilenceCutViewModel(ApplicationSettings settings, ProcessExecutionService processService)
+
+    public SilenceCutViewModel(ApplicationSettings settings, ProcessExecutionService processService, ObservableCollection<FfmpegTask> globalTasks, Action switchToLogsTab)
     {
         _settings = settings;
         _processService = processService;
+        _globalTasks = globalTasks;
+        _switchToLogsTab = switchToLogsTab;
     }
 
     public void SetActiveMediaFile(MediaFile? newMediaFile)
@@ -32,7 +36,7 @@ public partial class SilenceCutViewModel : CutViewModelBase, IActiveMediaDepende
     }
     
     [RelayCommand(CanExecute = nameof(CanDetectSilence))]
-    private async Task DetectSilenceAsync(object[] parameters)
+    private async Task DetectSilenceAsync(CancellationToken cancellationToken)
     {
         if (ActiveMediaFile is null) return;
 
@@ -42,30 +46,23 @@ public partial class SilenceCutViewModel : CutViewModelBase, IActiveMediaDepende
 
         var detectCommand = $"-i \"{ActiveMediaFile.FilePath}\" -af silencedetect=noise={NoiseToleranceDb}dB:d={MinSilenceDurationSecs} -f null -";
         var task = new FfmpegTask { Command = $"\"{_settings.FfmpegPath}\" {detectCommand}" };
+        _globalTasks.Add(task);
+        _switchToLogsTab.Invoke();
 
-        await _processService.ExecuteAsync(task, _settings.FfmpegPath, detectCommand);
+        await _processService.ExecuteAsync(task, _settings.FfmpegPath, detectCommand, cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            IsDetecting = false;
+            return;
+        };
 
         ParseSilenceLog(task.LogOutput);
-        if (!Segments.Any())
-        {
-            var messages = new List<string>
-            {
-                "INFO: No silent segments were detected with the current settings.",
-                "TIP: You may want to adjust the 'Noise Level' (e.g., to -30dB from -40dB) or 'Min Duration'.",
-                "--- FFmpeg Log (silencedetect) ---",
-                task.LogOutput, // This will be one long string, but ItemsControl will handle it
-                "--- End of Log ---"
-            };
-            RequestReviewMessages(messages);
-        }
-        else
-        {
-            var messages = new List<string>{$"SUCCESS: Detected {Segments.Count} silent segment(s)."};
-            RequestReviewMessages(messages);
-        }
-            RequestParamChange();
-            IsDetecting = false;
-        }
+        var summary = $"\n--- SUMMARY ---\nDetected {Segments.Count} silent segment(s).";
+        App.Current.Dispatcher.Invoke(() => task.LogOutput += summary);
+        
+        RequestParamChange();
+        IsDetecting = false;
+    }
     private bool CanDetectSilence() => !IsDetecting && ActiveMediaFile != null;
     
     private void ParseSilenceLog(string log)

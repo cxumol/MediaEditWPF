@@ -33,19 +33,19 @@
             </Grid>
         </GroupBox>
         
-        <Button Command="{Binding DetectSilenceCommand}" Margin="0,0,0,10">
-            <Button.Style>
-                <Style TargetType="Button">
-                    <Setter Property="Content" Value="Detect Silent Segments"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsDetecting}" Value="True">
-                            <Setter Property="IsEnabled" Value="False"/>
-                            <Setter Property="Content" Value="Detecting..."/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-        </Button>
+        <Grid Margin="0,0,0,10">
+            <Button Command="{Binding DetectSilenceCommand}"
+                    Visibility="{Binding DetectSilenceCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=inverse}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Content" Value="Detect Silent Segments"/>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Content="Detecting ... Click to Cancel" 
+                    Command="{Binding DetectSilenceCommand.CancelCommand}"
+                    Visibility="{Binding DetectSilenceCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+        </Grid>
         
         <Separator/>
 

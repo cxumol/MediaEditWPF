@@ -217,7 +217,7 @@ public abstract partial class CutViewModelBase : ViewModelBase, IScenarioViewMod
     {
         var ffmpeg = $"\"{settings.FfmpegPath}\"";
         var startArg = startTime.ToString(@"hh\:mm\:ss\.fff");
-        var toArg = (endTime == TimeSpan.MaxValue || endTime == TimeSpan.Zero) ? "" : $"-to {endTime:hh\\:mm\\:ss\\.fff}";
+        var toArg = (endTime == TimeSpan.MaxValue || endTime == TimeSpan.Zero || endTime.TotalMilliseconds <= startTime.TotalMilliseconds)  ? "" : $"-to {endTime:hh\\:mm\\:ss\\.fff}";
         
         return $"{ffmpeg} -y -ss {startArg} {toArg} -accurate_seek -i \"{inputPath}\" -c copy -avoid_negative_ts 1 \"{outputPath}\"";
     }

@@ -10,7 +10,7 @@ public partial class FfmpegTask : ObservableObject
     {
         Id = Interlocked.Increment(ref _taskCounter);
     }
-    public enum TaskStatus { Waiting, Running, Completed, Failed }
+    public enum TaskStatus { Waiting, Running, Completed, Failed, Canceled }
 
     [ObservableProperty] private string _command = string.Empty;
     [ObservableProperty] private string _logOutput = string.Empty;

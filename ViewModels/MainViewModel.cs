@@ -13,8 +13,7 @@ namespace MediaEditWPF.ViewModels;
 // ViewModelBase inhereted [ObservableObject]
 public partial class MainViewModel : ViewModelBase
 {
-    [ObservableProperty]
-    private string _mainWindowTitle = "MediaEditWPF";
+    [ObservableProperty] private string _mainWindowTitle = "MediaEditWPF";
 
     // --- Services and Settings ---
     public ApplicationSettings Settings => _settings; // Expose settings for binding in AI/SilenceCut views
@@ -84,14 +83,14 @@ public partial class MainViewModel : ViewModelBase
         _settingsService = new SettingsService();
         _settings = _settingsService.Load();
         _processExecutionService = new ProcessExecutionService();
-        _ffprobeService = new FfprobeService();
+        _ffprobeService = new FfprobeService(_processExecutionService);
         _aiService = new AIService();
 
         PlayerViewModel = new PlayerViewModel();
 
         _losslessCutViewModel = new LosslessCutViewModel { Player = this.PlayerViewModel };
         _concatViewModel = new ConcatViewModel();
-        _silenceCutViewModel = new SilenceCutViewModel(_settings, _processExecutionService);
+        _silenceCutViewModel = new SilenceCutViewModel(_settings, _processExecutionService, Tasks, () => SelectedTabIndex = 2);
         _loudnessNormViewModel = new LoudnessNormViewModel();
         _remuxDemuxViewModel = new RemuxDemuxViewModel();
         _aiEditViewModel = new AIEditViewModel(_aiService);
@@ -206,8 +205,8 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private int _selectedTabIndex = 0; // 0=Review, 1=Command, 2=Logs
 
-    [RelayCommand]
-    private async Task Run() // It's async, keep the name for simple xaml binding
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task RunAsync(CancellationToken cancellationToken)
     {
         var commandsToRun = GeneratedCommands.Split(
             new[] { Environment.NewLine },
@@ -233,6 +232,12 @@ public partial class MainViewModel : ViewModelBase
 
         foreach (var task in newTasks)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                task.Status = FfmpegTask.TaskStatus.Canceled;
+                task.LogOutput += "--- CANCELLATION REQUESTED BEFORE START ---";
+                continue;
+            }
             string executable, arguments;
             var command = task.Command.Trim();
             
@@ -258,7 +263,7 @@ public partial class MainViewModel : ViewModelBase
                 }
             }
 
-            await _processExecutionService.ExecuteAsync(task, executable, arguments);
+            await _processExecutionService.ExecuteAsync(task, executable, arguments, cancellationToken);
         }
 
         ReviewMessages.Add("All tasks completed.");
@@ -292,8 +297,13 @@ public partial class MainViewModel : ViewModelBase
         foreach (var file in filePaths)
         {
             var mediaFile = new MediaFile { FilePath = file };
-            // mediaFile.Metadata = await _ffprobeService.GetMetadataAsync(_settings.FfprobePath, file);
+
+            var probeTask = new FfmpegTask { Command = $"ffprobe analysis for {Path.GetFileName(file)}" };
+            Tasks.Add(probeTask);
+            SelectedTask = probeTask; // Auto-select to show logs
+            SelectedTabIndex = 2; // Switch to logs view
             var (metadata, streams) = await _ffprobeService.GetMediaDetailsAsync(_settings.FfprobePath, file);
+
             mediaFile.Metadata = metadata;
             mediaFile.Streams = streams;
             // if (MediaFiles.Count == 0) _remuxDemuxViewModel.UpdateMediaStreams(streams);
@@ -406,8 +416,8 @@ public partial class MainViewModel : ViewModelBase
     // --- Bottom TabControl ---
     public ObservableCollection<FfmpegTask> Tasks { get; } = new();
 
-    [ObservableProperty]
-    private FfmpegTask? _selectedTask;
+    [ObservableProperty] private FfmpegTask? _selectedTask;
+    
 
     public ObservableCollection<string> ReviewMessages { get; } = new();
     private void OnReviewMessageRequested(object sender, IEnumerable<string> messages)

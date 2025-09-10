@@ -47,6 +47,12 @@ public partial class App : Application
         var fullTempPath = Path.GetFullPath(tempFolderPath);
         var defaultAppTempPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MediaEditWPF"));
 
+        if (fullTempPath.Equals(Path.GetPathRoot(fullTempPath), StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show("Cannot clear a root directory for safety reasons.", "Error");
+            return;
+        }
+
         string message = $"You have configured the application to clear temporary files on exit.\n\n" +
                          $"This will permanently delete the following directory and all its contents:\n\n" +
                          $"\"{fullTempPath}\"\n\n";
