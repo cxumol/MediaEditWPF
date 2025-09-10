@@ -43,8 +43,11 @@ public partial class LosslessCutViewModel : CutViewModelBase
 
     public override void AddSegmentAt(TimeSpan time)
     {
-        RequestPause();
-        var myCutSegment = new CutSegment { StartTime = time, EndTime = time + DefaultSegmentDuration };
+        // RequestPause();
+        var mediaDuration = Player?.Duration ?? 0;
+        var myEndTime = time + DefaultSegmentDuration;
+        if (mediaDuration > 0 && myEndTime.TotalMilliseconds > mediaDuration) myEndTime = TimeSpan.FromMilliseconds(mediaDuration);
+        var myCutSegment = new CutSegment { StartTime = time, EndTime = myEndTime };
         Segments.Add(myCutSegment);
         SortSegments();
         SelectedSegment = myCutSegment;

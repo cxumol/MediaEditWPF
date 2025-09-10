@@ -37,6 +37,8 @@ public partial class RemuxDemuxViewModel : ViewModelBase, IScenarioViewModel, IA
     public void SetActiveMediaFile(MediaFile? newMediaFile)
     {
         if (newMediaFile == null) MediaStreams.Clear();
+        var streams = newMediaFile?.Streams ?? new ObservableCollection<StreamInfo>();
+        UpdateMediaStreams(streams);
     }
     
     public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings)

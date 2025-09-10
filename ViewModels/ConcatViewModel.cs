@@ -78,7 +78,7 @@ public partial class ConcatViewModel : ViewModelBase, IScenarioViewModel
             var fileListContent = string.Join(Environment.NewLine, mediaFiles.Select(f => $"file '{f.FilePath}'"));
             try 
             {
-                File.WriteAllText(fileListPath, fileListContent, Encoding.UTF8); 
+                File.WriteAllText(fileListPath, fileListContent, new UTF8Encoding(false) ); // Encoding.UTF8 if with BOM
             }
             catch (Exception e) 
             {

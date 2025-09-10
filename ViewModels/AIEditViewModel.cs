@@ -7,15 +7,16 @@ using MediaEditWPF.Services;
 
 namespace MediaEditWPF.ViewModels;
 
-public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel
+public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel, IActiveMediaDependent
 {
     private readonly AIService _aiService;
     public event Action? ParametersChanged;
     public event Action? PauseRequested;
     public event ReviewMessageRequestedEventHandler? ReviewMessageRequested;
-    
-    [ObservableProperty]
-    private string _userPrompt = "Convert the video to webm format with VP9 codec and Opus audio.";
+
+    [ObservableProperty] private MediaFile? _activeMediaFile;
+    [ObservableProperty] private string _userPrompt = "Convert the file to mkv with libx265 and aac";
+
 
     [ObservableProperty]
     private string _generatedCommand = string.Empty;
@@ -27,6 +28,18 @@ public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel
     {
         _aiService = aiService;
     }
+    public void SetActiveMediaFile(MediaFile? newMediaFile)
+    {
+        ActiveMediaFile = newMediaFile;
+        InsertFilenameCommand.NotifyCanExecuteChanged();
+    }
+    
+    [RelayCommand(CanExecute = nameof(CanInsertFilename))]
+    private void InsertFilename()
+    {
+        if (ActiveMediaFile != null) UserPrompt += $"\n\"{Path.GetFileName(ActiveMediaFile.FilePath)}\"";
+    }
+    private bool CanInsertFilename() => ActiveMediaFile != null;
 
     [RelayCommand(CanExecute = nameof(CanGenerate))]
     private async Task GenerateCommandAsync(ApplicationSettings settings)
@@ -41,15 +54,9 @@ public partial class AIEditViewModel : ViewModelBase, IScenarioViewModel
     
     public string GenerateCommands(ObservableCollection<MediaFile> mediaFiles, ApplicationSettings settings)
     {
-        if (string.IsNullOrWhiteSpace(GeneratedCommand) || GeneratedCommand.StartsWith("# ERROR"))
-        {
-            return GeneratedCommand;
-        }
+        if (string.IsNullOrWhiteSpace(GeneratedCommand) || GeneratedCommand.StartsWith("# ERROR")) return GeneratedCommand;
 
-        if (!mediaFiles.Any())
-        {
-            return "# INFO: Load a media file to apply the command to.";
-        }
+        if (!mediaFiles.Any()) return "# INFO: Load a media file to apply the command to.";
 
         // Replace placeholder with actual file path
         var finalCommands = new System.Text.StringBuilder();

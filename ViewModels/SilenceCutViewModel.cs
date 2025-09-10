@@ -35,7 +35,7 @@ public partial class SilenceCutViewModel : CutViewModelBase, IActiveMediaDepende
         ActiveMediaFile = newMediaFile;
     }
     
-    [RelayCommand(CanExecute = nameof(CanDetectSilence))]
+    [RelayCommand(CanExecute = nameof(CanDetectSilence), IncludeCancelCommand = true)]
     private async Task DetectSilenceAsync(CancellationToken cancellationToken)
     {
         if (ActiveMediaFile is null) return;

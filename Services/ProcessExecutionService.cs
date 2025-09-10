@@ -62,7 +62,7 @@ public class ProcessExecutionService
         
         using var process = new Process { StartInfo = processStartInfo };
         void LogAppend(object _, DataReceivedEventArgs e)
-    => App.Current.Dispatcher.Invoke(() => { if (e.Data != null) task.LogOutput += e.Data + "\n"; });
+    => App.Current.Dispatcher.BeginInvoke(() => { if (e.Data != null) task.LogOutput += e.Data + "\n"; });
 
         try
         {

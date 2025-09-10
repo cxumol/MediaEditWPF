@@ -206,7 +206,7 @@ public partial class MainViewModel : ViewModelBase
     private int _selectedTabIndex = 0; // 0=Review, 1=Command, 2=Logs
 
     [RelayCommand(IncludeCancelCommand = true)]
-    private async Task RunAsync(CancellationToken cancellationToken)
+    private async Task Run(CancellationToken cancellationToken) // keep this name for UI-binding
     {
         var commandsToRun = GeneratedCommands.Split(
             new[] { Environment.NewLine },
@@ -302,7 +302,7 @@ public partial class MainViewModel : ViewModelBase
             Tasks.Add(probeTask);
             SelectedTask = probeTask; // Auto-select to show logs
             SelectedTabIndex = 2; // Switch to logs view
-            var (metadata, streams) = await _ffprobeService.GetMediaDetailsAsync(_settings.FfprobePath, file);
+            var (metadata, streams) = await _ffprobeService.GetMediaDetailsAsync(_settings.FfprobePath, file, probeTask);
 
             mediaFile.Metadata = metadata;
             mediaFile.Streams = streams;
@@ -372,10 +372,8 @@ public partial class MainViewModel : ViewModelBase
         if (newValue is SilenceCutViewModel newSCVm) newSCVm.SeekRequested += PlayerViewModel.Seek;
 
         var currentFile = (CurrentMediaFileIndex >= 0 && CurrentMediaFileIndex < MediaFiles.Count)
-            ? MediaFiles[CurrentMediaFileIndex]
-            : null;
+            ? MediaFiles[CurrentMediaFileIndex] : null;
         if (newValue is IActiveMediaDependent dependentVm) dependentVm.SetActiveMediaFile(currentFile);
-         if (newValue is RemuxDemuxViewModel rdvm) rdvm.UpdateMediaStreams(currentFile?.Streams ?? new ObservableCollection<StreamInfo>());
 
         UpdateGeneratedCommands();
     }

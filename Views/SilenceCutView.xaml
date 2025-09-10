@@ -10,7 +10,7 @@
              d:DesignHeight="450" d:DesignWidth="400">
     <UserControl.Resources>
         <converters:MultiBindingConverter x:Key="MultiBindingConverter"/>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <converters:EnumToBooleanConverter x:Key="EnumToBooleanConverter"/>
     </UserControl.Resources>
     <StackPanel Margin="10">
@@ -43,7 +43,7 @@
                 </Button.Style>
             </Button>
             <Button Content="Detecting ... Click to Cancel" 
-                    Command="{Binding DetectSilenceCommand.CancelCommand}"
+                    Command="{Binding DetectSilenceCancelCommand}"
                     Visibility="{Binding DetectSilenceCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}"/>
         </Grid>
         

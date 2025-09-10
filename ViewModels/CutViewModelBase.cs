@@ -194,7 +194,7 @@ public abstract partial class CutViewModelBase : ViewModelBase, IScenarioViewMod
                 var fileListPath = Path.Combine(tempDir, $"_mediaedit_list_{fileUniqueId}.txt");
                 try 
                 {
-                    File.WriteAllLines(fileListPath, tempFilePaths.Select(p => $"file '{p}'"));
+                    File.WriteAllLines(fileListPath, tempFilePaths.Select(p => $"file '{p}'"), new UTF8Encoding(false) ); // Encoding.UTF8 if BOM
                 }
                 catch (Exception e) 
                 {

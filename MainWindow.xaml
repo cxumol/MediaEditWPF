@@ -41,7 +41,7 @@
         <converters:MultiBindingDebugConverter x:Key="MultiBindingDebugConverter"/>
         <converters:FullPathToFileNameConverter x:Key="FullPathToFileNameConverter"/>
         <converters:IndexToNumberConverter x:Key="IndexToNumberConverter"/>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         <utils:BindingProxy x:Key="DataContextProxy" Data="{Binding DataContext, ElementName=MyMainWindow}"/>
         <Style x:Key="ScenarioToggleButtonStyle" TargetType="RadioButton">
             <Setter Property="Margin" Value="5"/>
@@ -116,11 +116,11 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBox Grid.Row="0" IsReadOnly="True" Text="{Binding GeneratedCommands}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                    <TextBox Grid.Row="0" Text="{Binding GeneratedCommands}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                     <Grid Grid.Row="1" HorizontalAlignment="Right">
                         <Button Content="Run" Command="{Binding RunCommand}" Margin="5" Padding="5" 
                                 Visibility="{Binding RunCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=inverse}"/>
-                        <Button Content="Cancel" Command="{Binding RunCommand.CancelCommand}" Margin="5" Padding="5"
+                        <Button Content="Cancel" Command="{Binding RunCancelCommand}" Margin="5" Padding="5"
                                 Visibility="{Binding RunCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     </Grid>
                 </Grid>
@@ -156,7 +156,7 @@
                                         <Setter Property="Foreground" Value="Red"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Canceled">
-                                        <Setter Property="Foreground" Value="Yellow"/>
+                                        <Setter Property="Foreground" Value="Brown"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

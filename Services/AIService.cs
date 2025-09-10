@@ -19,7 +19,7 @@ public class AIService
 
     public async Task<string> GenerateCommandAsync(string userPrompt, ApplicationSettings settings)
     {
-        if (string.IsNullOrWhiteSpace(settings.ApiBase) ||
+        if (string.IsNullOrWhiteSpace(settings.ChatCompUrl) ||
             string.IsNullOrWhiteSpace(settings.ApiKey) ||
             string.IsNullOrWhiteSpace(settings.ApiModel))
         {
@@ -40,7 +40,7 @@ public class AIService
             };
 
             var jsonContent = JsonSerializer.Serialize(requestBody);
-            var request = new HttpRequestMessage(HttpMethod.Post, settings.ApiBase)
+            var request = new HttpRequestMessage(HttpMethod.Post, settings.ChatCompUrl)
             {
                 Content = new StringContent(jsonContent, Encoding.UTF8, "application/json")
             };
