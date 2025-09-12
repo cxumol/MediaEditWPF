@@ -8,6 +8,11 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+  <Target Name="RemoveUnusedVlcArch" AfterTargets="Publish">
+    <RemoveDir Directories="$(PublishDir)libvlc\win-x86" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+    <RemoveDir Directories="$(PublishDir)libvlc\win-x64" Condition="'$(RuntimeIdentifier)' == 'win-x86'" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="LibVLCSharp.WPF" Version="3.9.4" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
