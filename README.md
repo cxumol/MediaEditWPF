@@ -4,14 +4,20 @@ MediaEditWPF is a Windows GUI application that provides a streamlined, interacti
 
 The core design philosophy is to provide robust presets for common scenarios while giving the user maximum freedom. The application favors issuing warnings over raising errors, allowing the user to pass commands to ffmpeg and let the underlying tool make the final determination of validity.
 
+
+### Screenshots
+
 ---
 
 <img width="1266" height="713" alt="image" src="https://github.com/user-attachments/assets/7f37fc5a-f465-4cd5-8f51-43c709eec2be" />
 
+---
+
 <img width="1266" height="709" alt="image" src="https://github.com/user-attachments/assets/63e3648d-7778-4838-abdf-76196093d41c" />
 
-<img width="1266" height="713" alt="image" src="https://github.com/user-attachments/assets/89fbe5b9-bf2b-4ae7-b4e5-0b0cd3b281ee" />
+---
 
+<img width="1266" height="713" alt="image" src="https://github.com/user-attachments/assets/89fbe5b9-bf2b-4ae7-b4e5-0b0cd3b281ee" />
 
 ---
 
