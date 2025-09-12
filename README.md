@@ -6,6 +6,15 @@ The core design philosophy is to provide robust presets for common scenarios whi
 
 ---
 
+<img width="1266" height="713" alt="image" src="https://github.com/user-attachments/assets/7f37fc5a-f465-4cd5-8f51-43c709eec2be" />
+
+<img width="1266" height="709" alt="image" src="https://github.com/user-attachments/assets/63e3648d-7778-4838-abdf-76196093d41c" />
+
+<img width="1266" height="713" alt="image" src="https://github.com/user-attachments/assets/89fbe5b9-bf2b-4ae7-b4e5-0b0cd3b281ee" />
+
+
+---
+
 ### Key Features
 
 *   **Interactive Timeline Editing:** For scenarios like Lossless Cut, visually add, remove, and resize segments directly on a timeline that overlays the media preview. Edits on the timeline are bidirectionally synced with a precise timestamp list.
@@ -22,3 +31,8 @@ The core design philosophy is to provide robust presets for common scenarios whi
 
 ---
 
+### Licenses
+
+MediaEditWPF is released under the [LGPLv2.1](https://tldrlegal.com/license/gnu-lesser-general-public-license-v2.1-(lgpl-2.1)) license.
+
+MediaEditWPF has [LibVLCSharp](https://github.com/videolan/libvlcsharp) embedded, which is under the [LGPLv2.1](https://raw.githubusercontent.com/videolan/libvlcsharp/refs/heads/3.x/LICENSE) license.
